@@ -97,8 +97,7 @@ openabs:
             [get the abstraction link](abs:src/server/api.ts)
             [start and stop a run](abs:src/server/runner.ts)
     
-        mcp:
-            [wraps the api so ai changes abstractions directly on openabs](abs:src/mcp/main.ts)
+        [mcp.human](abs:mcp.human)
     
         local:
             runs on this machine

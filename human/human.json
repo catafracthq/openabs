@@ -4,6 +4,7 @@
   "files": [
     ".gitignore",
     ".mcp.json",
+    "mcp.human",
     "openabs.human",
     "package.json",
     "tsconfig.json",

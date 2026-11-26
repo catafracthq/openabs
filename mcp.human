@@ -1,0 +1,11 @@
+::: 1
+[http server running on port 4101](abs:src/mcp/main.ts#listen)
+
+if agent connects to mcp:
+    [send short server instructions](abs:src/mcp/main.ts#instructions)
+
+tools:
+    [get_guide()](abs:src/mcp/main.ts#guide):
+        [shows all openabs apis with short descriptions](abs:src/mcp/main.ts#guide)
+    
+:::

@@ -1,8 +1,8 @@
 {
   "mcpServers": {
     "openabs": {
-      "command": "bun",
-      "args": ["src/mcp/main.ts"]
+      "type": "http",
+      "url": "http://localhost:4101/mcp"
     }
   }
 }
