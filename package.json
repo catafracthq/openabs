@@ -1,0 +1,34 @@
+{
+  "name": "openabs",
+  "version": "0.0.1",
+  "description": "Open abstractions: keeps abstractions that human code uses in .human files",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run build:web && bun --watch src/server/main.ts",
+    "build": "bun run build:web && bun run build:runtime",
+    "build:web": "vite build",
+    "build:runtime": "docker build -t openabs-runtime src/runtime",
+    "start": "bun src/server/main.ts",
+    "mcp": "bun src/mcp/main.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@xyflow/react": "12",
+    "fflate": "^0.8.3",
+    "react": "19",
+    "react-dom": "19",
+    "zod": "^4.6.7",
+    "zustand": "5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "5",
+    "typescript": "5",
+    "vite": "7"
+  }
+}

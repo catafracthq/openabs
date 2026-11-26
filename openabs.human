@@ -1,0 +1,117 @@
+::: 1
+openabs:
+    keeps abstractions [human](abs:https://github.com/doasfrancisco/human.git) code uses in .human files
+
+
+    abstraction:
+        any file or information that human code can use as a source
+
+        [modifications happen through the api](abs:src/server/api.ts)
+
+        files:
+            the information
+            optional .human files that describe the information
+            optional run script: if it exists: [the abstraction runs in a container on openabs](abs:src/server/runner.ts)
+
+        [abstraction link to paste in a .human file](abs:src/server/manifest.ts):
+            abs:http://<host>:<port>/abs/<abstraction_id>
+            if iframe: [manifest.json has the iframe link](abs:src/server/manifest.ts)
+    
+        [iframe link](abs:src/server/manifest.ts):
+            http://<host>:<port>/view/<abstraction_id>/
+            if run script: [shows the live page of the run](abs:src/server/view.ts#runPage)
+            else if shown file: [shows that file](abs:src/server/view.ts#renderFile)
+            else: [shows all its files, one under the other](abs:src/server/view.ts#viewPage)
+
+        
+        only in openabs abstraction metadata:
+            [shown file](abs:src/server/store.ts): the file the user chooses for the iframe to show
+
+
+    [manifest](abs:src/server/manifest.ts) = {
+        "version": "0.0.1",
+        "name": "<name>",
+        "open": "<file the editor opens first>",
+        "iframe": "http://<host>:<port>/view/<abstraction_id>/"
+    }
+
+
+    follows the abstraction provider rules v0.0.1:
+        for each abstraction:
+            [calculate the abstraction hash](abs:src/server/hash.ts): first 16 hex characters of the sha-256 of its files
+            [generate the abstraction link](abs:src/server/api.ts)
+        if the abstraction changes:
+            [change the abstraction hash](abs:src/server/hash.ts)
+        
+        abstraction link serves the abstraction:
+            HEAD <link>:
+                [send only the headers and the abstraction hash](abs:src/server/provider.ts) in header Human-Hash
+            GET <link>:
+                send:
+                    [abstraction files zip](abs:src/server/provider.ts#buildZip)
+                    manifest.json at its root
+                    Human-Hash header
+        
+        [the iframe page](abs:src/server/view.ts):
+            for every abstraction: an openabs page
+            [sends no X-Frame-Options header](abs:src/server/view.ts#htmlResponse)
+            sends Content-Security-Policy: frame-ancestors *
+            does not navigate the top page:
+                links open in the frame, or in a new tab with target="_blank"
+            [when page loads in frame](abs:src/server/view.ts#page): window.parent.postMessage({ "human": "ready" }, "*")
+            if run script: [shows the live page of the run in an iframe inside it](abs:src/server/view.ts#runPage)
+
+
+
+    
+    [open abs software](abs:http://signal:4100/abs/0e45f8ff):
+
+        [canvas](abs:src/web/Canvas.tsx):
+            [shows every abstraction in a frame with its iframe page](abs:src/web/FrameNode.tsx)
+            each abstraction has [a button to copy its abstraction link](abs:src/web/copy.ts)
+    
+        run:
+            for each abstraction with a run script:
+                [openabs gives abstraction a port](abs:src/server/ports.ts)
+                adds abstraction port to [port list on disk](abs:src/server/ports.ts)
+                same port for all runs
+    
+            [run script runs in a docker container](abs:src/server/runner.ts):
+                [the container has the abstraction files](abs:src/server/workdir.ts)
+                [default image has node, bun and python](abs:src/runtime/Dockerfile)
+                if the files have a Dockerfile: [openabs builds the image from it](abs:src/server/runner.ts)
+                [installed packages stay in a docker volume between runs](abs:src/server/runner.ts#volumeName)
+    
+            [run script starts the software on any port in the container](abs:src/runtime/entry.sh)
+            [openabs finds the port the software opens in the container](abs:src/runtime/forward.mjs)
+            [openabs forwards the abstraction port to it](abs:src/server/proxy.ts)
+            [iframe page shows the software from the abstraction port](abs:src/server/view.ts#runPage)
+    
+            [runs when the abstraction opens on the canvas or through the iframe link](abs:src/server/runner.ts)
+            [abstraction stops after some idle minutes](abs:src/server/runner.ts#checkIdle)
+            if abstraction changes: [abstraction runs again](abs:src/server/runner.ts#scheduleRerun)
+    
+        api:
+            [openabs and ai use the same api](abs:src/server/api.ts)
+            list, read, make, change and delete abstractions: abstraction files, .human files, run script and shown file
+            [get the abstraction link](abs:src/server/api.ts)
+            [start and stop a run](abs:src/server/runner.ts)
+    
+        mcp:
+            [wraps the api so ai changes abstractions directly on openabs](abs:src/mcp/main.ts)
+    
+        local:
+            runs on this machine
+            [openabs and the abstraction runs bind to 0.0.0.0](abs:src/server/main.ts)
+            [abstraction links use the short tailnet name of the machine, else localhost](abs:src/server/config.ts)
+            [accepts requests to the short name, the full tailnet name, an ip and localhost](abs:src/server/api.ts#allowedHost)
+            no login
+    
+ 
+        #LATER
+        if logged in:
+            abstractions maybe run on virtual machines
+            login follows the login parts of the abstraction provider rules
+:::
+
+

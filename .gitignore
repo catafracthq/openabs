@@ -1,0 +1,5 @@
+node_modules
+dist
+human/abs/
+human/snapshots/
+human/server/

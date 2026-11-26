@@ -1,0 +1,247 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Background,
+  BackgroundVariant,
+  Controls,
+  ReactFlow,
+  applyNodeChanges,
+  useReactFlow,
+  useStoreApi,
+  type NodeChange,
+  type Viewport,
+} from "@xyflow/react";
+import type { AbstractionDTO } from "./api.ts";
+import { FrameNode, type FrameNodeType } from "./FrameNode.tsx";
+import { busy, isInteracting, onPage, useAbs } from "./state.ts";
+
+const nodeTypes = { frame: FrameNode };
+
+const VIEWPORT_KEY = "openabs.viewport";
+
+const ZOOM = { min: 0.05, max: 4 };
+
+const CHROME_MIN_ZOOM = 0.5;
+
+function readViewport(project: string): Viewport | null {
+  try {
+    const raw = localStorage.getItem(`${VIEWPORT_KEY}.${project}`);
+    if (!raw) return null;
+    const v = JSON.parse(raw) as Viewport;
+    if ([v.x, v.y, v.zoom].every((n) => typeof n === "number" && Number.isFinite(n)) && v.zoom > 0) return v;
+  } catch {}
+  return null;
+}
+
+function writeViewport(project: string, v: Viewport): void {
+  try {
+    localStorage.setItem(`${VIEWPORT_KEY}.${project}`, JSON.stringify(v));
+  } catch {}
+}
+
+function toNode(a: AbstractionDTO, prev: FrameNodeType | undefined, selected: boolean): FrameNodeType {
+  if (prev && prev.data.abs === a) return prev.selected === selected ? prev : { ...prev, selected };
+  const keep = prev !== undefined && busy.has(a.id);
+  const position = keep ? prev.position : { x: a.position.x, y: a.position.y };
+  const width = keep ? prev.width : a.position.w;
+  const height = keep ? prev.height : a.position.h;
+  const node: FrameNodeType = {
+    id: a.id,
+    type: "frame",
+    data: { abs: a },
+    position,
+    width,
+    height,
+    dragHandle: ".frame-drag",
+    selected,
+  };
+  if (prev?.measured && prev.width === width && prev.height === height) node.measured = prev.measured;
+  return node;
+}
+
+function buildNodes(items: Record<string, AbstractionDTO>, project: string, page: string, inspected: string | null, prev: FrameNodeType[]): FrameNodeType[] {
+  const byId = new Map(prev.map((n) => [n.id, n]));
+  return onPage(items, project, page).map((a) => toNode(a, byId.get(a.id), a.id === inspected));
+}
+
+function useIframeSelect(): void {
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | null = null;
+    const check = () => {
+      const el = document.activeElement;
+      if (!(el instanceof HTMLIFrameElement)) return;
+      const id = el.closest<HTMLElement>(".react-flow__node")?.dataset.id;
+      if (id) useAbs.getState().inspect(id);
+    };
+    const onBlur = () => {
+      setTimeout(check, 0);
+      if (timer === null) timer = setInterval(check, 250);
+    };
+    const onFocus = () => {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+    };
+    window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      onFocus();
+      window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, []);
+}
+
+function useFocusFrame(nodes: FrameNodeType[]): void {
+  const focus = useAbs((s) => s.focus);
+  const store = useStoreApi();
+  const rf = useReactFlow();
+  const seen = useRef(focus?.n ?? 0);
+  const latest = useRef(nodes);
+  latest.current = nodes;
+  useEffect(() => {
+    if (!focus || focus.n === seen.current) return;
+    if (!latest.current.some((n) => n.id === focus.id)) return;
+    seen.current = focus.n;
+    const t = setTimeout(() => {
+      const node = latest.current.find((n) => n.id === focus.id);
+      if (!node) return;
+      const { width, height, transform } = store.getState();
+      const [tx, ty, z] = transform;
+      const w = node.width ?? node.measured?.width ?? 0;
+      const h = node.height ?? node.measured?.height ?? 0;
+      const bar = 34;
+      const left = node.position.x * z + tx;
+      const top = node.position.y * z - bar + ty;
+      const right = (node.position.x + w) * z + tx;
+      const bottom = (node.position.y + h) * z + ty;
+      if (left >= 0 && top >= 0 && right <= width && bottom <= height) return;
+      if (w * z <= width * 0.9 && h * z + bar <= height * 0.9) {
+        void rf.setCenter(node.position.x + w / 2, node.position.y + h / 2 - bar / (2 * z), { zoom: z, duration: 300 });
+        return;
+      }
+      void rf.fitView({ nodes: [{ id: node.id }], padding: 0.15, maxZoom: 1, duration: 300 });
+    }, 80);
+    return () => clearTimeout(t);
+  }, [focus, rf, store]);
+}
+
+function useFrameZoomStyle(): void {
+  const store = useStoreApi();
+  useEffect(() => {
+    const update = () => {
+      const { domNode, transform } = store.getState();
+      domNode?.style.setProperty("--frame-zoom", String(transform[2]));
+      domNode?.style.setProperty("--chrome-zoom", String(Math.max(transform[2], CHROME_MIN_ZOOM)));
+    };
+    update();
+    return store.subscribe((state, previous) => {
+      if (state.transform[2] !== previous.transform[2] || state.domNode !== previous.domNode) update();
+    });
+  }, [store]);
+}
+
+export function Canvas({ project, page }: { project: string; page: string }) {
+  const items = useAbs((s) => s.items);
+  const inspected = useAbs((s) => s.inspected);
+  const inspect = useAbs((s) => s.inspect);
+  const setGesture = useAbs((s) => s.setGesture);
+  const savePosition = useAbs((s) => s.savePosition);
+  const interacting = useAbs((s) => isInteracting(s.gestures));
+  const view = `${project}.${page}`;
+  const [nodes, setNodes] = useState<FrameNodeType[]>(() => buildNodes(items, project, page, inspected, []));
+  const saved = useMemo(() => readViewport(view), [view]);
+
+  useFrameZoomStyle();
+  useIframeSelect();
+  useFocusFrame(nodes);
+
+  useEffect(() => {
+    setNodes((prev) => buildNodes(items, project, page, inspected, prev));
+  }, [items, project, page, inspected]);
+
+  const onNodesChange = useCallback(
+    (changes: NodeChange<FrameNodeType>[]) => {
+      const rest: NodeChange<FrameNodeType>[] = [];
+      let picked: string | null | undefined;
+      for (const c of changes) {
+        if (c.type !== "select") {
+          rest.push(c);
+          continue;
+        }
+        if (c.selected) picked = c.id;
+        else if (picked === undefined && c.id === useAbs.getState().inspected) picked = null;
+      }
+      if (picked !== undefined) inspect(picked);
+      if (rest.length) setNodes((ns) => applyNodeChanges(rest, ns));
+    },
+    [inspect],
+  );
+
+  const onDragStart = useCallback(
+    (_: unknown, __: FrameNodeType, dragged: FrameNodeType[]) => {
+      for (const n of dragged) busy.add(n.id);
+      setGesture("drag", true);
+    },
+    [setGesture],
+  );
+
+  const onDragStop = useCallback(
+    (_: unknown, __: FrameNodeType, dragged: FrameNodeType[]) => {
+      for (const n of dragged) {
+        const a = n.data.abs;
+        void savePosition(n.id, {
+          x: n.position.x,
+          y: n.position.y,
+          w: n.width ?? n.measured?.width ?? a.position.w,
+          h: n.height ?? n.measured?.height ?? a.position.h,
+        });
+        busy.delete(n.id);
+      }
+      setGesture("drag", false);
+    },
+    [savePosition, setGesture],
+  );
+
+  const onMoveStart = useCallback(() => setGesture("pan", true), [setGesture]);
+
+  const onMoveEnd = useCallback(
+    (_: unknown, viewport: Viewport) => {
+      setGesture("pan", false);
+      writeViewport(view, viewport);
+    },
+    [setGesture, view],
+  );
+
+  return (
+    <div className="canvas" data-interacting={interacting ? "true" : undefined}>
+      <ReactFlow<FrameNodeType>
+        nodes={nodes}
+        edges={[]}
+        nodeTypes={nodeTypes}
+        onNodesChange={onNodesChange}
+        onNodeDragStart={onDragStart}
+        onNodeDragStop={onDragStop}
+        onMoveStart={onMoveStart}
+        onMoveEnd={onMoveEnd}
+        onPaneClick={() => inspect(null)}
+        colorMode="dark"
+        minZoom={ZOOM.min}
+        maxZoom={ZOOM.max}
+        {...(saved ? { defaultViewport: saved } : { fitView: true, fitViewOptions: { padding: 0.15, maxZoom: 1 } })}
+        panOnScroll
+        panOnDrag={[1]}
+        panActivationKeyCode="Space"
+        zoomOnPinch
+        zoomOnDoubleClick={false}
+        selectionOnDrag={false}
+        multiSelectionKeyCode={null}
+        deleteKeyCode={null}
+        nodeDragThreshold={2}
+        onlyRenderVisibleElements={false}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.3} color="var(--dot)" bgColor="var(--ground)" />
+        <Controls position="bottom-right" showInteractive={false} fitViewOptions={{ padding: 0.15, maxZoom: 1, duration: 300 }} />
+      </ReactFlow>
+    </div>
+  );
+}
