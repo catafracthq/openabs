@@ -1,3 +1,4 @@
+import { BRIDGE_TAG, withBridge } from "./bridge.ts";
 import { config } from "./config.ts";
 import * as runner from "./runner.ts";
 import * as store from "./store.ts";
@@ -139,7 +140,7 @@ const READY = `<script>(function(){function r(){if(window.parent!==window)window
 function page(title: string, bodyClass: string, body: string, head = ""): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title><base target="_self">${head}<style>${STYLE}</style></head>
+<title>${esc(title)}</title><base target="_self">${BRIDGE_TAG}${head}<style>${STYLE}</style></head>
 <body class="${bodyClass}">${body}${READY}</body></html>`;
 }
 
@@ -229,8 +230,10 @@ function rawFile(req: Request, id: string, rawPath: string): Response {
   } catch {
     return new Response("bad path\n", { status: 400, headers: FRAME_HEADERS });
   }
-  const data = store.readFile(id, path);
-  if (!data) return new Response("not found\n", { status: 404, headers: FRAME_HEADERS });
+  const stored = store.readFile(id, path);
+  if (!stored) return new Response("not found\n", { status: 404, headers: FRAME_HEADERS });
+  const ext = extOf(path);
+  const data = ext === "html" || ext === "htm" ? new TextEncoder().encode(withBridge(new TextDecoder("utf-8").decode(stored))) : stored;
   const headers: Record<string, string> = {
     "Content-Type": contentType(path, data),
     "Content-Length": String(data.byteLength),
@@ -238,7 +241,7 @@ function rawFile(req: Request, id: string, rawPath: string): Response {
     "Access-Control-Allow-Origin": "*",
     "X-Content-Type-Options": "nosniff",
   };
-  if (ACTIVE.has(extOf(path))) headers["Content-Security-Policy"] = `sandbox ${FILE_SANDBOX}; frame-ancestors *`;
+  if (ACTIVE.has(ext)) headers["Content-Security-Policy"] = `sandbox ${FILE_SANDBOX}; frame-ancestors *`;
   if (req.method === "HEAD") return new Response(null, { headers });
   return new Response(data, { headers });
 }

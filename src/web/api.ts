@@ -112,6 +112,35 @@ export function moveAbstraction(id: string, project: string, page: string): Prom
   });
 }
 
+export type Place = { project: string; page: string; position: Position };
+
+export function placeAbstraction(id: string, place: Place): Promise<AbstractionDTO> {
+  return call<AbstractionDTO>(absPath(id), { method: "PATCH", body: JSON.stringify(place) });
+}
+
+function base64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const s = String(r.result);
+      const i = s.indexOf(",");
+      resolve(i < 0 ? "" : s.slice(i + 1));
+    };
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(blob);
+  });
+}
+
+export async function copyAbstraction(id: string, place: Place): Promise<AbstractionDTO> {
+  const a = await getAbstraction(id);
+  const data = await Promise.all(a.files.map(async (f) => [f.path, await base64(await readFile(id, f.path))] as const));
+  const made = await call<AbstractionDTO>("/api/abstractions", {
+    method: "POST",
+    body: JSON.stringify({ name: a.name, project: place.project, page: place.page, shown: a.shown, open: a.open, filesBase64: Object.fromEntries(data) }),
+  });
+  return placeAbstraction(made.id, place);
+}
+
 function projectPath(id: string): string {
   return `/api/projects/${encodeURIComponent(id)}`;
 }

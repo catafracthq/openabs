@@ -34,3 +34,5 @@ export async function copyText(text: string): Promise<boolean> {
   }
   return copyWithTextarea(text);
 }
+
+export const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";

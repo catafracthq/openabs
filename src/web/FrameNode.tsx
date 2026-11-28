@@ -2,7 +2,9 @@ import { memo, useEffect, useRef, useState } from "react";
 import { NodeResizer, type Node, type NodeProps } from "@xyflow/react";
 import { viewPath, type AbstractionDTO } from "./api.ts";
 import { copyText } from "./copy.ts";
+import { useFrameHovered } from "./hover.ts";
 import { busy, useAbs } from "./state.ts";
+import { guardFrame } from "./zoom.ts";
 
 export type FrameData = { abs: AbstractionDTO };
 export type FrameNodeType = Node<FrameData, "frame">;
@@ -140,18 +142,46 @@ function CopyLinkButton({ link }: { link: string }) {
   );
 }
 
-function FrameBody({ id, hash, name }: { id: string; hash: string; name: string }) {
+const WARM_UP = 3000;
+
+function tellFrame(frame: HTMLIFrameElement | null, on: boolean): void {
+  frame?.contentWindow?.postMessage({ openabs: "canvas", kind: on ? "play" : "pause" }, "*");
+}
+
+function FrameBody({ a, live }: { a: AbstractionDTO; live: boolean }) {
+  const frame = useRef<HTMLIFrameElement>(null);
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => setLoaded(false), [hash]);
+  const [focused, setFocused] = useState(false);
+  const [warm, setWarm] = useState(true);
+  const on = live || focused || warm;
+  useEffect(() => {
+    setLoaded(false);
+    setWarm(true);
+  }, [a.hash]);
+  useEffect(() => {
+    if (!loaded) return;
+    const t = setTimeout(() => setWarm(false), WARM_UP);
+    return () => clearTimeout(t);
+  }, [loaded]);
+  useEffect(() => {
+    if (loaded) tellFrame(frame.current, on);
+  }, [loaded, on]);
   return (
     <div className="frame-body">
       <iframe
-        key={hash}
+        key={a.hash}
+        ref={frame}
         className="frame-iframe nodrag nopan"
-        src={viewPath(id)}
-        title={name}
+        src={viewPath(a.id)}
+        title={a.name}
         allow="clipboard-read; clipboard-write; fullscreen; autoplay"
-        onLoad={() => setLoaded(true)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onLoad={(e) => {
+          setLoaded(true);
+          guardFrame(e.currentTarget);
+          tellFrame(e.currentTarget, on);
+        }}
       />
       {!loaded && (
         <div className="frame-loading" role="status">
@@ -169,10 +199,14 @@ export const FrameNode = memo(function FrameNode({ id, data, selected }: NodePro
   const savePosition = useAbs((s) => s.savePosition);
   const toggleRun = useAbs((s) => s.toggleRun);
   const inspected = useAbs((s) => s.inspected === id);
+  const single = useAbs((s) => s.selected.length === 1);
+  const cut = useAbs((s) => s.clip?.mode === "cut" && s.clip.ids.includes(id));
   const active = a.hasRun && a.run.status !== "stopped" && a.run.status !== "failed";
+  const hovered = useFrameHovered(id);
+  const live = inspected || hovered;
 
   return (
-    <div className="frame" data-selected={selected ? "true" : undefined} data-inspected={inspected ? "true" : undefined}>
+    <div className="frame" data-live={live ? "true" : undefined} data-selected={selected ? "true" : undefined} data-inspected={inspected ? "true" : undefined} data-cut={cut ? "true" : undefined}>
       <div className="frame-chrome">
         <div className="frame-bar frame-drag">
           <NameField id={id} name={a.name} className="frame-name" />
@@ -208,10 +242,10 @@ export const FrameNode = memo(function FrameNode({ id, data, selected }: NodePro
           </span>
         </div>
       </div>
-      <FrameBody id={id} hash={a.hash} name={a.name} />
+      <FrameBody a={a} live={live} />
       <div className="frame-ring" aria-hidden="true" />
       <NodeResizer
-        isVisible={selected}
+        isVisible={selected && single}
         minWidth={MIN_FRAME.w}
         minHeight={MIN_FRAME.h}
         color="var(--accent)"

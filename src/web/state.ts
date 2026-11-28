@@ -11,6 +11,8 @@ import {
   renameProject,
   getAbstraction,
   listAbstractions,
+  copyAbstraction,
+  placeAbstraction,
   patchPosition,
   renameAbstraction,
   startRun,
@@ -23,9 +25,17 @@ import {
   type RunInfo,
   type ServerEvent,
 } from "./api.ts";
+import { MOD } from "./copy.ts";
 import { randomName } from "./names.ts";
+import { plural } from "./Projects.tsx";
 
-export type Gesture = "pan" | "drag" | "resize";
+export type Gesture = "pan" | "drag" | "resize" | "select";
+
+export type Notice = { text: string; failed: boolean; n: number };
+
+export type Clip = { mode: "copy" | "cut"; ids: string[]; pasted: number };
+
+export type XY = { x: number; y: number };
 
 type State = {
   items: Record<string, AbstractionDTO>;
@@ -38,6 +48,10 @@ type State = {
   live: boolean;
   gestures: Record<Gesture, boolean>;
   inspected: string | null;
+  selected: string[];
+  notice: Notice | null;
+  clip: Clip | null;
+  agents: boolean;
   focus: { id: string; n: number } | null;
   load: () => Promise<void>;
   refresh: (id: string) => Promise<void>;
@@ -49,6 +63,14 @@ type State = {
   savePosition: (id: string, position: Position) => Promise<void>;
   toggleRun: (id: string) => Promise<void>;
   inspect: (id: string | null) => void;
+  select: (ids: string[]) => void;
+  setClip: (mode: Clip["mode"], ids: string[]) => void;
+  clearClip: () => void;
+  paste: (project: string, page: string, at?: XY) => Promise<void>;
+  duplicate: (ids: string[]) => Promise<void>;
+  notify: (text: string, failed?: boolean) => void;
+  clearNotice: () => void;
+  showAgents: (on: boolean) => void;
   reveal: (id: string) => void;
   rename: (id: string, name: string) => Promise<void>;
   destroy: (id: string) => Promise<void>;
@@ -109,6 +131,33 @@ export function pageOf(projects: ProjectDTO[], pages: Record<string, string>, pr
 
 export const busy = new Set<string>();
 
+export const view: { center: (() => XY) | null } = { center: null };
+
+function nameOf(list: AbstractionDTO[]): string {
+  return list.length === 1 ? list[0]!.name : plural(list.length, "abstraction");
+}
+
+function boxOf(list: AbstractionDTO[]): { x: number; y: number; w: number; h: number } {
+  const x = Math.min(...list.map((a) => a.position.x));
+  const y = Math.min(...list.map((a) => a.position.y));
+  const r = Math.max(...list.map((a) => a.position.x + a.position.w));
+  const b = Math.max(...list.map((a) => a.position.y + a.position.h));
+  return { x, y, w: r - x, h: b - y };
+}
+
+function layout(list: AbstractionDTO[], at: XY): Position[] {
+  const box = boxOf(list);
+  return list.map((a) => roundPosition({ ...a.position, x: at.x + a.position.x - box.x, y: at.y + a.position.y - box.y }));
+}
+
+function pick(ids: string[]): { selected: string[]; inspected: string | null } {
+  return { selected: ids, inspected: ids.length === 1 ? ids[0]! : null };
+}
+
+function keep(selected: string[], items: Record<string, AbstractionDTO>): { selected: string[]; inspected: string | null } {
+  return pick(selected.filter((id) => id in items));
+}
+
 function roundPosition(p: Position): Position {
   return {
     x: Math.round(p.x),
@@ -123,11 +172,29 @@ export const useAbs = create<State>((set, get) => {
     const s = get();
     const merged = { tabs: next.tabs ?? s.tabs, tab: next.tab === undefined ? s.tab : next.tab, pages: next.pages ?? s.pages };
     persist(merged);
-    set({ ...merged, inspected: merged.tab === s.tab && (merged.pages === s.pages || merged.tab === null) ? s.inspected : null });
+    const same = merged.tab === s.tab && (merged.pages === s.pages || merged.tab === null);
+    set({ ...merged, ...(same ? {} : pick([])) });
   };
 
   const replaceProject = (p: ProjectDTO) =>
     set((s) => ({ projects: s.projects.some((x) => x.id === p.id) ? s.projects.map((x) => (x.id === p.id ? p : x)) : [...s.projects, p] }));
+
+  const copyAll = async (list: AbstractionDTO[], project: string, page: string, positions: Position[]) => {
+    get().notify(`Copying ${nameOf(list)}`);
+    const results = await Promise.allSettled(list.map((a, i) => copyAbstraction(a.id, { project, page, position: positions[i]! })));
+    const made: string[] = [];
+    for (const r of results) {
+      if (r.status === "fulfilled") {
+        get().upsert(r.value);
+        made.push(r.value.id);
+      }
+    }
+    const s = get();
+    if (made.length && s.tab === project && pageOf(s.projects, s.pages, project)?.id === page) s.select(made);
+    const failed = list.length - made.length;
+    if (failed) s.notify(`${failed} of ${plural(list.length, "abstraction")} did not copy`, true);
+    else s.clearNotice();
+  };
 
   return {
     items: {},
@@ -138,8 +205,12 @@ export const useAbs = create<State>((set, get) => {
     loaded: false,
     error: null,
     live: false,
-    gestures: { pan: false, drag: false, resize: false },
+    gestures: { pan: false, drag: false, resize: false, select: false },
     inspected: null,
+    selected: [],
+    notice: null,
+    clip: null,
+    agents: false,
     focus: null,
 
     load: async () => {
@@ -150,7 +221,7 @@ export const useAbs = create<State>((set, get) => {
         const s = get();
         const t = tidy(projects, s.tabs, s.tab);
         persist({ ...t, pages: s.pages });
-        set({ items, projects, ...t, loaded: true, error: null, inspected: s.inspected && s.inspected in items ? s.inspected : null });
+        set({ items, projects, ...t, loaded: true, error: null, ...keep(s.selected, items) });
       } catch (e) {
         set({ loaded: true, error: e instanceof Error ? e.message : String(e) });
       }
@@ -172,7 +243,7 @@ export const useAbs = create<State>((set, get) => {
         if (!(id in s.items)) return s;
         const items = { ...s.items };
         delete items[id];
-        return { items, inspected: s.inspected === id ? null : s.inspected };
+        return { items, ...(s.selected.includes(id) ? keep(s.selected, items) : {}) };
       }),
 
     setRun: (id, run) =>
@@ -214,10 +285,89 @@ export const useAbs = create<State>((set, get) => {
     },
 
     inspect: (id) => {
-      if (get().inspected !== id) set({ inspected: id });
+      const s = get();
+      if (id === null ? s.selected.length > 0 : s.selected.length !== 1 || s.selected[0] !== id) set(pick(id === null ? [] : [id]));
     },
 
-    reveal: (id) => set((s) => ({ inspected: id, focus: { id, n: (s.focus?.n ?? 0) + 1 } })),
+    select: (ids) => {
+      const s = get();
+      if (ids.length === s.selected.length && ids.every((id, i) => s.selected[i] === id)) return;
+      set(pick(ids));
+    },
+
+    setClip: (mode, ids) => {
+      const list = ids.map((id) => get().items[id]).filter((a): a is AbstractionDTO => !!a);
+      if (list.length === 0) return;
+      set({ clip: { mode, ids: list.map((a) => a.id), pasted: 0 } });
+      get().notify(
+        mode === "copy"
+          ? `Copied ${nameOf(list)}. ${MOD}V pastes a copy on any page.`
+          : `Cut ${nameOf(list)}. ${MOD}V on a page moves ${list.length === 1 ? "it" : "them"} there.`,
+      );
+    },
+
+    clearClip: () => set({ clip: null }),
+
+    paste: async (project, page, at) => {
+      const clip = get().clip;
+      if (!clip) return;
+      const list = clip.ids.map((id) => get().items[id]).filter((a): a is AbstractionDTO => !!a);
+      if (list.length === 0) {
+        set({ clip: null });
+        return;
+      }
+      const here = list.every((a) => a.project === project && a.page === page);
+      if (clip.mode === "cut" && here && !at) {
+        set({ clip: null, ...pick(list.map((a) => a.id)) });
+        return;
+      }
+      const box = boxOf(list);
+      let target = at;
+      if (!target && clip.mode === "copy" && here) target = { x: box.x + 40 * (clip.pasted + 1), y: box.y + 40 * (clip.pasted + 1) };
+      if (!target) {
+        const c = view.center?.();
+        target = c ? { x: c.x - box.w / 2, y: c.y - box.h / 2 } : { x: box.x, y: box.y };
+      }
+      const positions = layout(list, target);
+      if (clip.mode === "copy") {
+        set({ clip: { ...clip, pasted: clip.pasted + 1 } });
+        await copyAll(list, project, page, positions);
+        return;
+      }
+      const ids = list.map((a) => a.id);
+      for (const id of ids) busy.delete(id);
+      set((s) => {
+        const items = { ...s.items };
+        list.forEach((a, i) => (items[a.id] = { ...a, project, page, position: positions[i]! }));
+        return { items, clip: null, ...pick(ids) };
+      });
+      const results = await Promise.allSettled(list.map((a, i) => placeAbstraction(a.id, { project, page, position: positions[i]! })));
+      let failed = 0;
+      results.forEach((r, i) => {
+        if (r.status === "fulfilled") get().upsert(r.value);
+        else {
+          failed++;
+          void get().refresh(ids[i]!);
+        }
+      });
+      if (failed) get().notify(`${failed} of ${plural(list.length, "abstraction")} did not move`, true);
+    },
+
+    duplicate: async (ids) => {
+      const list = ids.map((id) => get().items[id]).filter((a): a is AbstractionDTO => !!a);
+      if (list.length === 0) return;
+      const box = boxOf(list);
+      const first = list[0]!;
+      await copyAll(list, first.project, first.page, layout(list, { x: box.x + 40, y: box.y + 40 }));
+    },
+
+    notify: (text, failed = false) => set((s) => ({ notice: { text, failed, n: (s.notice?.n ?? 0) + 1 } })),
+
+    clearNotice: () => set({ notice: null }),
+
+    showAgents: (on) => set({ agents: on }),
+
+    reveal: (id) => set((s) => ({ ...pick([id]), focus: { id, n: (s.focus?.n ?? 0) + 1 } })),
 
     rename: async (id, name) => {
       const a = get().items[id];
@@ -287,7 +437,7 @@ export const useAbs = create<State>((set, get) => {
       get().closeTab(id);
       set((s) => {
         const items = Object.fromEntries(Object.entries(s.items).filter(([, a]) => a.project !== id));
-        return { projects: s.projects.filter((x) => x.id !== id), items, inspected: s.inspected && s.inspected in items ? s.inspected : null };
+        return { projects: s.projects.filter((x) => x.id !== id), items, ...keep(s.selected, items) };
       });
     },
 
@@ -323,7 +473,7 @@ export const useAbs = create<State>((set, get) => {
       replaceProject(p);
       set((s) => {
         const items = Object.fromEntries(Object.entries(s.items).filter(([, a]) => !(a.project === project && a.page === page)));
-        return { items, inspected: s.inspected && s.inspected in items ? s.inspected : null };
+        return { items, ...keep(s.selected, items) };
       });
       if (get().pages[project] === page) {
         const pages = { ...get().pages };
@@ -347,7 +497,7 @@ export function onPage(items: Record<string, AbstractionDTO>, project: string, p
 }
 
 export function isInteracting(gestures: Record<Gesture, boolean>): boolean {
-  return gestures.pan || gestures.drag || gestures.resize;
+  return gestures.pan || gestures.drag || gestures.resize || gestures.select;
 }
 
 export function connectLive(): () => void {
@@ -404,4 +554,10 @@ export function connectLive(): () => void {
     if (refetchTimer !== null) clearTimeout(refetchTimer);
     close();
   };
+}
+
+export function currentPage(): { project: string; page: string } | null {
+  const s = useAbs.getState();
+  const pg = pageOf(s.projects, s.pages, s.tab);
+  return s.tab && pg ? { project: s.tab, page: pg.id } : null;
 }

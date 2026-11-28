@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { FrameMenu } from "./Menu.tsx";
 import type { PageDTO, ProjectDTO } from "./api.ts";
 import { Avatar, Confirm, NameInput, Pencil, Plus, Trash, plural } from "./Projects.tsx";
 import { countIn, onPage, useAbs } from "./state.ts";
@@ -90,8 +91,11 @@ function ProjectHead({ project }: { project: ProjectDTO }) {
 
 export function Sidebar({ project, page }: { project: ProjectDTO; page: PageDTO }) {
   const items = useAbs((s) => s.items);
-  const inspected = useAbs((s) => s.inspected);
+  const selected = useAbs((s) => s.selected);
   const reveal = useAbs((s) => s.reveal);
+  const select = useAbs((s) => s.select);
+  const clip = useAbs((s) => (s.clip?.mode === "cut" ? s.clip.ids : null));
+  const [menu, setMenu] = useState<{ x: number; y: number; ids: string[] } | null>(null);
   const addPage = useAbs((s) => s.addPage);
   const [adding, setAdding] = useState(false);
   const list = useMemo(() => onPage(items, project.id, page.id), [items, project.id, page.id]);
@@ -121,21 +125,35 @@ export function Sidebar({ project, page }: { project: ProjectDTO; page: PageDTO 
           <span className="side-num">{list.length}</span>
         </div>
         <div className="side-list side-scroll">
-          {list.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              className="side-row side-abs"
-              data-selected={inspected === a.id ? "true" : undefined}
-              aria-current={inspected === a.id ? "true" : undefined}
-              onClick={() => reveal(a.id)}
-            >
-              <span className="side-name">{a.name}</span>
-            </button>
-          ))}
+          {list.map((a) => {
+            const on = selected.includes(a.id);
+            return (
+              <button
+                key={a.id}
+                type="button"
+                className="side-row side-abs"
+                data-selected={on ? "true" : undefined}
+                data-cut={clip?.includes(a.id) ? "true" : undefined}
+                aria-current={on ? "true" : undefined}
+                onClick={(e) => {
+                  if (e.shiftKey) select(on ? selected.filter((x) => x !== a.id) : [...selected, a.id]);
+                  else reveal(a.id);
+                }}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  const ids = on ? selected : [a.id];
+                  if (!on) select(ids);
+                  setMenu({ x: e.clientX, y: e.clientY, ids });
+                }}
+              >
+                <span className="side-name">{a.name}</span>
+              </button>
+            );
+          })}
           {list.length === 0 && <p className="side-empty">No abstractions on this page.</p>}
         </div>
       </section>
+      {menu && <FrameMenu x={menu.x} y={menu.y} ids={menu.ids} onClose={() => setMenu(null)} />}
     </aside>
   );
 }

@@ -1,4 +1,5 @@
 import type { Server, ServerWebSocket } from "bun";
+import { withBridge } from "./bridge.ts";
 
 export type ProxyHooks = {
   backend(id: string): number | null;
@@ -175,11 +176,14 @@ async function forwardHttp(
   const url = new URL(req.url);
   const target = `http://127.0.0.1:${backendPort}${url.pathname}${url.search}`;
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
+  const page = isNavigation(req);
+  const upstream = upstreamHeaders(req, server);
+  if (page) upstream.set("accept-encoding", "identity");
   let res: Response;
   try {
     res = await fetch(target, {
       method: req.method,
-      headers: upstreamHeaders(req, server),
+      headers: upstream,
       body: hasBody ? req.body : undefined,
       redirect: "manual",
       decompress: false,
@@ -190,6 +194,22 @@ async function forwardHttp(
   const headers = frameableHeaders(res.headers);
   rewriteLocation(headers);
   const noBody = req.method === "HEAD" || res.status === 204 || res.status === 304 || !res.body;
+  const html = (res.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html");
+  const encoded = (res.headers.get("content-encoding") ?? "identity").toLowerCase() !== "identity";
+  if (page && html && !encoded && !noBody) {
+    hooks.busy(id, 1);
+    let text: string;
+    try {
+      text = await res.text();
+    } catch {
+      return null;
+    } finally {
+      hooks.busy(id, -1);
+    }
+    headers.delete("content-length");
+    headers.delete("content-encoding");
+    return new Response(withBridge(text), { status: res.status, statusText: res.statusText, headers });
+  }
   let body: ReadableStream<Uint8Array> | null = null;
   if (!noBody && res.body) {
     hooks.busy(id, 1);

@@ -4,6 +4,7 @@ import {
   BackgroundVariant,
   Controls,
   ReactFlow,
+  SelectionMode,
   applyNodeChanges,
   useReactFlow,
   useStoreApi,
@@ -11,8 +12,13 @@ import {
   type Viewport,
 } from "@xyflow/react";
 import type { AbstractionDTO } from "./api.ts";
+import { copyText } from "./copy.ts";
 import { FrameNode, type FrameNodeType } from "./FrameNode.tsx";
-import { busy, isInteracting, onPage, useAbs } from "./state.ts";
+import { FrameMenu } from "./Menu.tsx";
+import { busy, isInteracting, onPage, useAbs, view, type XY } from "./state.ts";
+import { useSpaceHeld } from "./space.ts";
+import { useHoverWatch } from "./hover.ts";
+import { useCanvasZoom } from "./zoom.ts";
 
 const nodeTypes = { frame: FrameNode };
 
@@ -58,17 +64,27 @@ function toNode(a: AbstractionDTO, prev: FrameNodeType | undefined, selected: bo
   return node;
 }
 
-function buildNodes(items: Record<string, AbstractionDTO>, project: string, page: string, inspected: string | null, prev: FrameNodeType[]): FrameNodeType[] {
+function buildNodes(items: Record<string, AbstractionDTO>, project: string, page: string, selected: string[], prev: FrameNodeType[]): FrameNodeType[] {
   const byId = new Map(prev.map((n) => [n.id, n]));
-  return onPage(items, project, page).map((a) => toNode(a, byId.get(a.id), a.id === inspected));
+  const picked = new Set(selected);
+  return onPage(items, project, page).map((a) => toNode(a, byId.get(a.id), picked.has(a.id)));
 }
 
 function useIframeSelect(): void {
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | null = null;
+    let last: Element | null = null;
+    let over: HTMLIFrameElement | null = null;
+    const onOver = (e: PointerEvent) => {
+      over = e.target instanceof HTMLIFrameElement ? e.target : null;
+    };
+    const onOut = (e: PointerEvent) => {
+      if (e.target === over) over = null;
+    };
     const check = () => {
       const el = document.activeElement;
-      if (!(el instanceof HTMLIFrameElement)) return;
+      if (!(el instanceof HTMLIFrameElement) || el === last || el !== over) return;
+      last = el;
       const id = el.closest<HTMLElement>(".react-flow__node")?.dataset.id;
       if (id) useAbs.getState().inspect(id);
     };
@@ -79,13 +95,18 @@ function useIframeSelect(): void {
     const onFocus = () => {
       if (timer !== null) clearInterval(timer);
       timer = null;
+      last = null;
     };
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
+    document.addEventListener("pointerover", onOver, true);
+    document.addEventListener("pointerout", onOut, true);
     return () => {
       onFocus();
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
+      document.removeEventListener("pointerover", onOver, true);
+      document.removeEventListener("pointerout", onOut, true);
     };
   }, []);
 }
@@ -124,6 +145,65 @@ function useFocusFrame(nodes: FrameNodeType[]): void {
   }, [focus, rf, store]);
 }
 
+function typing(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+}
+
+function textSelected(): boolean {
+  const sel = window.getSelection();
+  return !!sel && !sel.isCollapsed && sel.toString().length > 0;
+}
+
+function useClipboardKeys(project: string, page: string): void {
+  const store = useStoreApi();
+  const rf = useReactFlow();
+  useEffect(() => {
+    view.center = () => {
+      const el = store.getState().domNode;
+      const r = el?.getBoundingClientRect();
+      if (!r) return { x: 0, y: 0 };
+      return rf.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const s = useAbs.getState();
+      if (e.key === "Escape" && s.clip?.mode === "cut" && !typing(e.target)) {
+        s.clearClip();
+        s.clearNotice();
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || typing(e.target)) return;
+      const k = e.key.toLowerCase();
+      const ids = s.selected;
+      if ((k === "c" || k === "x") && ids.length && !textSelected()) {
+        e.preventDefault();
+        s.setClip(k === "c" ? "copy" : "cut", ids);
+      } else if (k === "v" && s.clip) {
+        e.preventDefault();
+        void s.paste(project, page);
+      } else if (k === "d" && ids.length) {
+        e.preventDefault();
+        void s.duplicate(ids);
+      } else if (k === "l" && ids.length === 1) {
+        const a = s.items[ids[0]!];
+        if (!a) return;
+        e.preventDefault();
+        void copyText(a.link).then((ok) => s.notify(ok ? `Copied the link of ${a.name}` : "The copy did not work", !ok));
+      } else if (k === "a") {
+        const el = document.activeElement;
+        if (el && el !== document.body && !el.closest(".react-flow, .sidebar")) return;
+        e.preventDefault();
+        s.select(onPage(s.items, project, page).map((a) => a.id));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      view.center = null;
+    };
+  }, [project, page, rf, store]);
+}
+
 function useFrameZoomStyle(): void {
   const store = useStoreApi();
   useEffect(() => {
@@ -141,39 +221,46 @@ function useFrameZoomStyle(): void {
 
 export function Canvas({ project, page }: { project: string; page: string }) {
   const items = useAbs((s) => s.items);
-  const inspected = useAbs((s) => s.inspected);
-  const inspect = useAbs((s) => s.inspect);
+  const selected = useAbs((s) => s.selected);
+  const select = useAbs((s) => s.select);
   const setGesture = useAbs((s) => s.setGesture);
   const savePosition = useAbs((s) => s.savePosition);
   const interacting = useAbs((s) => isInteracting(s.gestures));
   const view = `${project}.${page}`;
-  const [nodes, setNodes] = useState<FrameNodeType[]>(() => buildNodes(items, project, page, inspected, []));
+  const [nodes, setNodes] = useState<FrameNodeType[]>(() => buildNodes(items, project, page, selected, []));
+  const [menu, setMenu] = useState<{ x: number; y: number; ids: string[]; at: XY } | null>(null);
+  const rf = useReactFlow();
   const saved = useMemo(() => readViewport(view), [view]);
 
   useFrameZoomStyle();
   useIframeSelect();
   useFocusFrame(nodes);
+  useClipboardKeys(project, page);
+  const space = useSpaceHeld();
+  useCanvasZoom(ZOOM.min, ZOOM.max);
+  useHoverWatch();
 
   useEffect(() => {
-    setNodes((prev) => buildNodes(items, project, page, inspected, prev));
-  }, [items, project, page, inspected]);
+    setNodes((prev) => buildNodes(items, project, page, selected, prev));
+  }, [items, project, page, selected]);
 
   const onNodesChange = useCallback(
     (changes: NodeChange<FrameNodeType>[]) => {
       const rest: NodeChange<FrameNodeType>[] = [];
-      let picked: string | null | undefined;
+      let next: Set<string> | null = null;
       for (const c of changes) {
         if (c.type !== "select") {
           rest.push(c);
           continue;
         }
-        if (c.selected) picked = c.id;
-        else if (picked === undefined && c.id === useAbs.getState().inspected) picked = null;
+        next ??= new Set(useAbs.getState().selected);
+        if (c.selected) next.add(c.id);
+        else next.delete(c.id);
       }
-      if (picked !== undefined) inspect(picked);
+      if (next) select([...next]);
       if (rest.length) setNodes((ns) => applyNodeChanges(rest, ns));
     },
-    [inspect],
+    [select],
   );
 
   const onDragStart = useCallback(
@@ -203,6 +290,20 @@ export function Canvas({ project, page }: { project: string; page: string }) {
 
   const onMoveStart = useCallback(() => setGesture("pan", true), [setGesture]);
 
+  const openMenu = useCallback(
+    (e: { preventDefault: () => void; clientX: number; clientY: number }, id: string | null) => {
+      e.preventDefault();
+      const current = useAbs.getState().selected;
+      let ids = current;
+      if (id !== null && !current.includes(id)) {
+        ids = [id];
+        select(ids);
+      }
+      setMenu({ x: e.clientX, y: e.clientY, ids, at: rf.screenToFlowPosition({ x: e.clientX, y: e.clientY }) });
+    },
+    [select, rf],
+  );
+
   const onMoveEnd = useCallback(
     (_: unknown, viewport: Viewport) => {
       setGesture("pan", false);
@@ -222,18 +323,27 @@ export function Canvas({ project, page }: { project: string; page: string }) {
         onNodeDragStop={onDragStop}
         onMoveStart={onMoveStart}
         onMoveEnd={onMoveEnd}
-        onPaneClick={() => inspect(null)}
+        onPaneClick={() => select([])}
+        onNodeContextMenu={(e, node) => openMenu(e, node.id)}
+        onSelectionContextMenu={(e) => openMenu(e, null)}
+        onPaneContextMenu={(e) => {
+          select([]);
+          openMenu(e, null);
+        }}
+        onSelectionStart={() => setGesture("select", true)}
+        onSelectionEnd={() => setGesture("select", false)}
         colorMode="dark"
         minZoom={ZOOM.min}
         maxZoom={ZOOM.max}
         {...(saved ? { defaultViewport: saved } : { fitView: true, fitViewOptions: { padding: 0.15, maxZoom: 1 } })}
         panOnScroll
-        panOnDrag={[1]}
-        panActivationKeyCode="Space"
+        panOnDrag={space ? true : [1]}
+        panActivationKeyCode={null}
         zoomOnPinch
         zoomOnDoubleClick={false}
-        selectionOnDrag={false}
-        multiSelectionKeyCode={null}
+        selectionOnDrag={!space}
+        selectionMode={SelectionMode.Partial}
+        multiSelectionKeyCode="Shift"
         deleteKeyCode={null}
         nodeDragThreshold={2}
         onlyRenderVisibleElements={false}
@@ -242,6 +352,7 @@ export function Canvas({ project, page }: { project: string; page: string }) {
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.3} color="var(--dot)" bgColor="var(--ground)" />
         <Controls position="bottom-right" showInteractive={false} fitViewOptions={{ padding: 0.15, maxZoom: 1, duration: 300 }} />
       </ReactFlow>
+      {menu && <FrameMenu x={menu.x} y={menu.y} ids={menu.ids} at={menu.at} onClose={() => setMenu(null)} />}
     </div>
   );
 }

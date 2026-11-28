@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { fileUrl, readFile, type AbstractionDTO, type FileEntry } from "./api.ts";
-import { copyText } from "./copy.ts";
+import { MOD, copyText } from "./copy.ts";
+import { AgentPanel } from "./Agents.tsx";
 import { FilesIcon } from "./FrameNode.tsx";
+import { plural } from "./Projects.tsx";
 import { useAbs } from "./state.ts";
 
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"]);
@@ -498,18 +500,53 @@ function Panel({ a }: { a: AbstractionDTO }) {
   );
 }
 
+function SelectionPanel({ ids }: { ids: string[] }) {
+  const items = useAbs((s) => s.items);
+  const select = useAbs((s) => s.select);
+  const reveal = useAbs((s) => s.reveal);
+  const list = ids.map((id) => items[id]).filter((a): a is AbstractionDTO => !!a);
+  const files = list.reduce((t, a) => t + a.files.length, 0);
+  return (
+    <aside className="inspector selection" aria-label="Selected abstractions">
+      <header className="insp-head">
+        <h2 className="sel-title">{plural(list.length, "abstraction")}</h2>
+        <button type="button" className="frame-button frame-icon-button" title="Clear the selection (Esc)" aria-label="Clear the selection" onClick={() => select([])}>
+          <CloseIcon />
+        </button>
+      </header>
+      <div className="insp-meta">
+        <span>{plural(files, "file")}</span>
+        <span>Shift-click a frame to add or remove it</span>
+      </div>
+      <div className="sel-list">
+        {list.map((a) => (
+          <button key={a.id} type="button" className="side-row sel-row" onClick={() => reveal(a.id)}>
+            <span className="side-name">{a.name}</span>
+            <span className="insp-id">{a.id}</span>
+          </button>
+        ))}
+      </div>
+      <p className="sel-hint">
+        <kbd>{MOD}X</kbd> then <kbd>{MOD}V</kbd> on another page moves them. <kbd>{MOD}C</kbd> copies them.
+      </p>
+    </aside>
+  );
+}
+
 export function Inspector() {
   const a = useAbs((s) => (s.inspected ? s.items[s.inspected] : undefined));
-  const inspect = useAbs((s) => s.inspect);
+  const selected = useAbs((s) => s.selected);
+  const select = useAbs((s) => s.select);
   useEffect(() => {
-    if (!a) return;
+    if (selected.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (e.key === "Escape" && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) inspect(null);
+      if (e.key === "Escape" && !(t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"))) select([]);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [a !== undefined, inspect]);
-  if (!a) return null;
-  return <Panel a={a} />;
+  }, [selected.length > 0, select]);
+  if (a) return <Panel a={a} />;
+  if (selected.length > 1) return <SelectionPanel ids={selected} />;
+  return <AgentPanel />;
 }

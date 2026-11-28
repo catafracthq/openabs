@@ -1,18 +1,15 @@
 import { useEffect, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import type { PageDTO, ProjectDTO } from "./api.ts";
+import { exampleCommand } from "./Agents.tsx";
 import { Canvas } from "./Canvas.tsx";
 import { copyText } from "./copy.ts";
 import { Home } from "./Home.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { Sidebar } from "./Sidebar.tsx";
+import { useSpaceHeld } from "./space.ts";
 import { TopBar } from "./TopBar.tsx";
 import { connectLive, countIn, pageOf, useAbs } from "./state.ts";
-
-function exampleCommand(origin: string, project: string, page: string): string {
-  const body = JSON.stringify({ name: "hello", project, page, files: { "hello.md": "# Hello from openabs" } });
-  return `curl -X POST ${origin}/api/abstractions -H 'Content-Type: application/json' -d '${body}'`;
-}
 
 function EmptyState({ project, page }: { project: ProjectDTO; page: PageDTO }) {
   const command = exampleCommand(window.location.origin, project.id, page.id);
@@ -49,40 +46,28 @@ function EmptyState({ project, page }: { project: ProjectDTO; page: PageDTO }) {
         </p>
         <h2>Make one through MCP</h2>
         <p>
-          Give your AI the openabs MCP server from <code>.mcp.json</code> (<code>bun src/mcp/main.ts</code>). Then tell
-          it to make an abstraction. It uses the tool <code>make_abstraction</code>.
+          Connect your agent to the openabs MCP with the command in <strong>Connect agents</strong>. Then tell it to make an
+          abstraction. It reads the guide with <code>get_guide</code> and makes the abstraction through the API.
         </p>
       </div>
     </div>
   );
 }
 
-function useSpaceHeld(): boolean {
-  const [held, setHeld] = useState(false);
+function Toast() {
+  const notice = useAbs((s) => s.notice);
+  const clear = useAbs((s) => s.clearNotice);
   useEffect(() => {
-    const typing = (t: EventTarget | null) => {
-      const el = t as HTMLElement | null;
-      return !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
-    };
-    const down = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || typing(e.target)) return;
-      e.preventDefault();
-      setHeld(true);
-    };
-    const up = (e: KeyboardEvent) => {
-      if (e.code === "Space") setHeld(false);
-    };
-    const reset = () => setHeld(false);
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", reset);
-    return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
-      window.removeEventListener("blur", reset);
-    };
-  }, []);
-  return held;
+    if (!notice) return;
+    const t = setTimeout(clear, 6000);
+    return () => clearTimeout(t);
+  }, [notice, clear]);
+  if (!notice) return null;
+  return (
+    <div className="toast" role="status" data-failed={notice.failed ? "true" : undefined}>
+      <span className="toast-text">{notice.text}</span>
+    </div>
+  );
 }
 
 function Workspace({ project, page }: { project: ProjectDTO; page: PageDTO }) {
@@ -95,6 +80,7 @@ function Workspace({ project, page }: { project: ProjectDTO; page: PageDTO }) {
           <Canvas project={project.id} page={page.id} />
         </ReactFlowProvider>
         {empty && <EmptyState project={project} page={page} />}
+        <Toast />
       </div>
       <Inspector />
     </div>
