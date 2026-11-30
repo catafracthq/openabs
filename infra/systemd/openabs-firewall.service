@@ -1,0 +1,12 @@
+[Unit]
+Description=openabs firewall: drop traffic from the docker networks to openabs
+Before=openabs.service openabs-mcp.service
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/openabs-firewall
+
+[Install]
+WantedBy=multi-user.target

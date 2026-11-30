@@ -1,0 +1,21 @@
+[Unit]
+Description=openabs
+Wants=network-online.target
+After=network-online.target docker.service tailscaled.service openabs-firewall.service
+Requires=docker.service openabs-firewall.service
+
+[Service]
+User=openabs
+Group=openabs
+SupplementaryGroups=docker
+WorkingDirectory=/opt/openabs
+EnvironmentFile=/etc/openabs/openabs.env
+ExecStart=/usr/local/bin/bun src/server/main.ts
+Restart=always
+RestartSec=3
+TimeoutStopSec=60
+StandardOutput=append:/var/log/openabs/openabs.log
+StandardError=append:/var/log/openabs/openabs.log
+
+[Install]
+WantedBy=multi-user.target

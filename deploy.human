@@ -1,0 +1,83 @@
+::: 1
+# CLOUD
+
+[terraform in infra/terraform](abs:infra/terraform/main.tf), us-east-1
+
+github:
+    [master branch protection: no force push, no branch delete](abs:infra/terraform/github.tf)
+
+[aws systems manager parameter store](abs:infra/terraform/ssm.tf)
+    settings:
+        OPENABS_IDLE_MINUTES, OPENABS_DATA, ALARM_EMAIL
+
+github deploy role:
+    [only the master branch can use the deploy role](abs:infra/terraform/iam_deploy.tf)
+    search the web for the current subject format that github sends and [use the current format in the oidc trust](abs:infra/terraform/iam_deploy.tf)
+    read the subject prefix of this repo with gh api repos/<owner>/<repo>/actions/oidc/customization/sub and [keep it in a terraform variable](abs:infra/terraform/variables.tf)
+    [can only run the openabs-deploy ssm document on the openabs instance](abs:infra/terraform/iam_deploy.tf)
+
+[ssm document openabs-deploy](abs:infra/terraform/deploy-document.yaml.tftpl):
+    one parameter: the commit sha
+    [runs deploy.sh with that sha](abs:infra/terraform/deploy-document.yaml.tftpl)
+
+ec2:
+    [t4g.large, graviton arm64](abs:infra/terraform/ec2.tf)
+    ubuntu 24.04
+    
+    public ipv4 only for outbound traffic
+    security group:
+        [no inbound ports, port 22 closed](abs:infra/terraform/ec2.tf)
+  
+    only ssm session manager to get into the instance
+    [imdsv2 required, hop limit 1](abs:infra/terraform/ec2.tf), so the run containers cannot get the instance role
+  
+    [instance role:](abs:infra/terraform/iam_instance.tf)
+        ssm
+        cloudwatch agent
+        [reads only openabs parameters](abs:infra/terraform/iam_instance.tf)
+
+[ebs gp3](abs:infra/terraform/ec2.tf)
+    50 GB
+    encrypted
+    openabs data (OPENABS_DATA) and docker data
+    [data lifecycle manager:](abs:infra/terraform/dlm.tf)
+        one snapshot every day
+        max 7
+
+tailscale:
+    [instance joins the tailnet one time as openabs](abs:infra/first-deploy.sh), with a one-time pre-approved auth key with tag:openabs. [the key is not stored](abs:infra/bootstrap.sh)
+    only tailnet users reach openabs: this is the login
+    openabs is at http://<tailnet name of the instance>:4100 with magicdns
+
+cloudwatch:
+    [logs of openabs and openabs mcp](abs:infra/cloudwatch-agent.json)
+    [alarm to ALARM_EMAIL:](abs:infra/terraform/cloudwatch.tf)
+        disk more than 80%
+        cpu more than 80% for 15 minutes
+        instance check failed
+
+
+[if first deploy ever:](abs:infra/first-deploy.sh)
+    install docker, bun, tailscale and the cloudwatch agent
+    [firewall: drop traffic from the docker networks to ports 4100 and 4101 of the instance](abs:infra/firewall.sh)
+    build the openabs runtime image
+    [create the openabs and openabs mcp systemd services with docker access](abs:infra/systemd/openabs.service)
+    [copy the openabs data from this machine to the instance](abs:infra/bootstrap.sh)
+
+
+# DEPLOY
+[deploy.sh on the instance](abs:infra/deploy.sh):
+    check out the commit sha from the deploy workflow
+    bun install
+    build the web canvas
+    if src/runtime changed:
+        build the openabs runtime image again
+
+    [reads the parameter store and writes it to the environment file of the services with chmod 600](abs:infra/deploy.sh)
+    never writes values to the log. if failed deploy, write only the names of the values
+    restart openabs and openabs mcp
+
+    [if openabs does not answer in 30 seconds: go back to the previous commit and restart again](abs:infra/deploy.sh)
+
+    if master changes: [deploy workflow uses the github deploy role and runs the openabs-deploy ssm document with the commit sha](abs:.github/workflows/deploy.yml)
+:::

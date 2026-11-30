@@ -1,0 +1,15 @@
+region         = "us-east-1"
+aws_profile    = "default"
+aws_account_id = ""
+
+github_owner           = "CHANGE_ME"
+github_repo            = "CHANGE_ME"
+github_branch          = "master"
+github_oidc_sub_prefix = "CHANGE_ME"
+
+alarm_email = "CHANGE_ME"
+
+settings = {
+  OPENABS_IDLE_MINUTES = "10"
+  OPENABS_DATA         = "/var/lib/openabs"
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=openabs mcp
+Wants=network-online.target
+After=network-online.target openabs.service openabs-firewall.service
+Requires=openabs-firewall.service
+
+[Service]
+User=openabs
+Group=openabs
+WorkingDirectory=/opt/openabs
+EnvironmentFile=/etc/openabs/openabs.env
+ExecStart=/usr/local/bin/bun src/mcp/main.ts
+Restart=always
+RestartSec=3
+StandardOutput=append:/var/log/openabs/mcp.log
+StandardError=append:/var/log/openabs/mcp.log
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+schemaVersion: "2.2"
+description: Deploy openabs at one commit of the deploy branch.
+parameters:
+  sha:
+    type: String
+    description: The full commit sha to deploy.
+    allowedPattern: "^[0-9a-f]{40}$"
+mainSteps:
+  - action: aws:runShellScript
+    name: deploy
+    inputs:
+      timeoutSeconds: "1800"
+      runCommand:
+        - "#!/bin/bash"
+        - set -euo pipefail
+        - export HOME=/root
+        - export OPENABS_PARAMETERS='${parameter_root}'
+        - sha='{{ sha }}'
+        - repo=/opt/openabs
+        - if [ ! -d "$repo/.git" ]; then git clone --quiet '${repo_clone_url}' "$repo"; fi
+        - git -C "$repo" fetch --quiet origin
+        - git -C "$repo" cat-file -e "$sha^{commit}"
+        - git -C "$repo" show "$sha:infra/deploy.sh" > /run/openabs-deploy.sh
+        - exec bash /run/openabs-deploy.sh "$sha"
