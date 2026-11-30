@@ -23,12 +23,15 @@ command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh |
 
 if ! tailscale status --json 2>/dev/null | jq -e '.BackendState == "Running"' >/dev/null; then
   umask 077
-  if ! aws ssm get-parameter --name "$params/bootstrap/TS_AUTHKEY" --with-decryption --query Parameter.Value --output text >"$key_file" 2>/dev/null; then
+  key=$(aws ssm get-parameter --name "$params/bootstrap/TS_AUTHKEY" --with-decryption --query Parameter.Value --output text 2>/dev/null || true)
+  printf %s "$key" >"$key_file"
+  unset key
+  umask 022
+  if [ ! -s "$key_file" ]; then
     echo "first deploy: no tailscale auth key in $params/bootstrap/TS_AUTHKEY. Run infra/bootstrap.sh on your machine."
     exit 1
   fi
-  umask 022
-  tailscale up --auth-key="file:$key_file" --hostname=openabs --advertise-tags=tag:openabs
+  tailscale up --auth-key="file:$key_file" --hostname=openabs --advertise-tags=tag:openabs --timeout=120s
   rm -f "$key_file"
 fi
 

@@ -24,24 +24,6 @@ if [ ! -d "$src/abstractions" ]; then
   exit 1
 fi
 
-key_file=$(mktemp)
-chmod 600 "$key_file"
-cleanup() {
-  rm -f "$key_file"
-  aws ssm delete-parameter --name "$key_param" >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-
-if [ -n "${TS_AUTHKEY:-}" ]; then
-  printf %s "$TS_AUTHKEY" >"$key_file"
-  unset TS_AUTHKEY
-else
-  read -rsp "Tailscale auth key (one-time, pre-approved, tag:openabs): " key
-  echo
-  printf %s "$key" >"$key_file"
-  unset key
-fi
-
 run() {
   local doc=$1 parameters=$2 id status
   id=$(aws ssm send-command --document-name "$doc" --instance-ids "$instance" --parameters "$parameters" --query Command.CommandId --output text)
@@ -68,14 +50,38 @@ if [ "$ping" != Online ]; then
   exit 1
 fi
 
-aws ssm put-parameter --name "$key_param" --type SecureString --overwrite --value "file://$key_file" >/dev/null
-rm -f "$key_file"
+installed=$(run AWS-RunShellScript '{"commands":["test -f /etc/openabs/installed && echo yes || echo no"]}')
+if [ "$installed" = yes ]; then
+  echo "bootstrap: the first deploy is already done"
+else
+  key_file=$(mktemp)
+  chmod 600 "$key_file"
+  cleanup() {
+    rm -f "$key_file"
+    aws ssm delete-parameter --name "$key_param" >/dev/null 2>&1 || true
+  }
+  trap cleanup EXIT
 
-echo "bootstrap: first deploy of $sha"
-run "$document" "{\"sha\":[\"$sha\"]}"
-aws ssm delete-parameter --name "$key_param" >/dev/null
+  if [ -n "${TS_AUTHKEY:-}" ]; then
+    printf %s "$TS_AUTHKEY" >"$key_file"
+    unset TS_AUTHKEY
+  else
+    read -rsp "Tailscale auth key (one-time, pre-approved, tag:openabs): " key
+    echo
+    printf %s "$key" >"$key_file"
+    unset key
+  fi
+
+  aws ssm put-parameter --name "$key_param" --type SecureString --overwrite --value "file://$key_file" >/dev/null
+  rm -f "$key_file"
+
+  echo "bootstrap: first deploy of $sha"
+  run "$document" "{\"sha\":[\"$sha\"]}"
+  aws ssm delete-parameter --name "$key_param" >/dev/null
+fi
 
 receive=$(cat <<REMOTE
+#!/bin/bash
 set -euo pipefail
 if [ -f /etc/openabs/data-copied ]; then echo "openabs data is already on the instance"; exit 0; fi
 data=\$(sed -n 's/^OPENABS_DATA="\(.*\)"\$/\1/p' /etc/openabs/openabs.env)
