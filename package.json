@@ -15,6 +15,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@capacitor/core": "^8.5.1",
+    "@capacitor/ios": "^8.5.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@xyflow/react": "12",
     "fflate": "^0.8.3",
@@ -24,6 +26,7 @@
     "zustand": "5"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.5.1",
     "@types/bun": "^1.4.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",

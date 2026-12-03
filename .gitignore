@@ -3,3 +3,11 @@ dist
 human/abs/
 human/snapshots/
 human/server/
+.playwright-mcp/
+certs/
+*.p8
+*.p12
+*.mobileprovision
+.p12pass
+.env
+.env.*
