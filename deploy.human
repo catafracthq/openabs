@@ -81,3 +81,31 @@ cloudwatch:
 
     if master changes: [deploy workflow uses the github deploy role and runs the openabs-deploy ssm document with the commit sha](abs:.github/workflows/deploy.yml)
 :::
+
+::: 2
+
+[# MOBILE](abs:DEPLOY_MOBILE.md)
+
+[capacitor ios app](abs:capacitor.config.ts)
+[app id com.doasfrancisco.openabs](abs:capacitor.config.ts)
+distribution certificate is the same for all the apps
+
+[app opens the openabs tailnet url](abs:capacitor.config.ts)
+[plain http is allowed in .plist](abs:ios/App/App/Info.plist)
+
+if first deploy to apple:
+    [asc.py in ~/ci-signing makes the app id and the app store profile with the app store connect api key](abs:DEPLOY_MOBILE.md#3. App ID and provisioning profile — from the API, no portal clicking)
+    [use the browser to make the app record in app store connect](abs:DEPLOY_MOBILE.md#6. The app record — the one browser-only step)
+    [put the certificate, the api key and the profile in 6 github secrets](abs:DEPLOY_MOBILE.md#4. Repository and secrets)
+
+## DEPLOY
+[testflight workflow](abs:.github/workflows/ios-testflight.yml) on a blacksmith macos runner:
+    build the web canvas and sync capacitor
+    sign with the secrets in a temporary keychain
+    the build number is the run number
+    upload to testflight
+
+runs the testflight workflow by hand when:
+    ios/, capacitor.config.ts or the capacitor version changes
+    the last build is near 90 days old on testflight
+:::
