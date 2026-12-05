@@ -2274,7 +2274,7 @@ span.frame-name {
   }
 
   .agents-head {
-    padding-top: 16px;
+    padding-top: 4px;
   }
 
   .inspector[data-sheet="peek"] .insp-meta {
@@ -2291,6 +2291,18 @@ span.frame-name {
     padding: 0;
     border: 0;
     background: transparent;
+  }
+
+  [data-sheet-handle] {
+    touch-action: none;
+  }
+
+  :root:has(.inspector[data-sheet="full"]) .canvas .react-flow__panel.mbar {
+    display: none;
+  }
+
+  :root[data-sheet-drag] .canvas .react-flow__panel.mbar {
+    transition: none;
   }
 
   .sheet-grip span {

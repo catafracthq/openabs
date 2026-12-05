@@ -4,7 +4,7 @@ import { MOD, copyText } from "./copy.ts";
 import { AgentPanel } from "./Agents.tsx";
 import { FilesIcon } from "./FrameNode.tsx";
 import { plural } from "./Projects.tsx";
-import { useMobile, useSheetLift } from "./mobile.ts";
+import { useMobile, useSheetDrag, useSheetLift } from "./mobile.ts";
 import { useAbs } from "./state.ts";
 
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"]);
@@ -451,6 +451,7 @@ function Panel({ a, mobile }: { a: AbstractionDTO; mobile: boolean }) {
   const peek = mobile && !full;
   const sheet = useRef<HTMLElement>(null);
   useSheetLift(sheet, mobile);
+  useSheetDrag(sheet, mobile, full ? null : () => setFull(true), full ? () => setFull(false) : () => inspect(null));
   const tree = useMemo(() => buildTree(a.files), [a.files]);
   const total = useMemo(() => a.files.reduce((t, f) => t + f.size, 0), [a.files]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -476,17 +477,17 @@ function Panel({ a, mobile }: { a: AbstractionDTO; mobile: boolean }) {
   return (
     <aside ref={sheet} className="inspector" data-sheet={mobile ? (full ? "full" : "peek") : undefined} aria-label={`Files of ${a.name}`}>
       {mobile && (
-        <button type="button" className="sheet-grip" aria-label={full ? "Make the panel small" : "Show the files"} aria-expanded={full} onClick={() => setFull(!full)}>
+        <button type="button" className="sheet-grip" data-sheet-handle aria-label={full ? "Make the panel small" : "Show the files"} aria-expanded={full} onClick={() => setFull(!full)}>
           <span aria-hidden="true" />
         </button>
       )}
-      <header className="insp-head">
+      <header className="insp-head" data-sheet-handle={mobile || undefined}>
         <TitleField a={a} />
         <button type="button" className="frame-button frame-icon-button" title="Close (Esc)" aria-label="Close the files" onClick={() => inspect(null)}>
           <CloseIcon />
         </button>
       </header>
-      <div className="insp-meta">
+      <div className="insp-meta" data-sheet-handle={mobile || undefined}>
         <span className="insp-id" title="Abstraction id">
           {a.id}
         </span>
@@ -495,7 +496,7 @@ function Panel({ a, mobile }: { a: AbstractionDTO; mobile: boolean }) {
         <span title={new Date(a.updated).toLocaleString()}>changed {formatAge(a.updated)}</span>
       </div>
       {peek ? (
-        <button type="button" className="sheet-open" onClick={() => setFull(true)}>
+        <button type="button" className="sheet-open" data-sheet-handle onClick={() => setFull(true)}>
           <FilesIcon />
           Show {a.files.length === 1 ? "the file" : `the ${a.files.length} files`}
         </button>

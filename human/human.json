@@ -5,6 +5,7 @@
     ".gitignore",
     ".mcp.json",
     "DEPLOY_MOBILE.md",
+    "IOS_SIMULATOR_LIMRUN.md",
     "capacitor.config.ts",
     "deploy.human",
     "mcp.human",
