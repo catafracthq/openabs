@@ -2190,7 +2190,8 @@ span.frame-name {
   .canvas .react-flow__panel.mbar {
     display: flex;
     gap: 8px;
-    margin: 0 0 calc(14px + env(safe-area-inset-bottom));
+    margin: 0 0 calc(14px + var(--sheet-lift, env(safe-area-inset-bottom)));
+    transition: margin-bottom 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
   .mbar-page,
@@ -2269,7 +2270,7 @@ span.frame-name {
   }
 
   .toast {
-    bottom: calc(80px + env(safe-area-inset-bottom));
+    bottom: calc(80px + var(--sheet-lift, env(safe-area-inset-bottom)));
   }
 
   .agents-head {

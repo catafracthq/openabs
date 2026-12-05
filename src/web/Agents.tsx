@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { copyText } from "./copy.ts";
+import { useSheetLift } from "./mobile.ts";
 import { Close } from "./Projects.tsx";
 
 const MCP_PORT = 4101;
@@ -71,6 +72,8 @@ function CopyButton({ text }: { text: string }) {
 export function AgentPanel({ sheet, onClose }: { sheet?: boolean; onClose?: () => void } = {}) {
   const [stored, setFolded] = useState(readFolded);
   const folded = stored && !sheet;
+  const panel = useRef<HTMLElement>(null);
+  useSheetLift(panel, !!sheet);
   const toggle = () => {
     writeFolded(!folded);
     setFolded(!folded);
@@ -86,7 +89,7 @@ export function AgentPanel({ sheet, onClose }: { sheet?: boolean; onClose?: () =
   }
   const prompt = mcpPrompt(mcpUrl());
   return (
-    <aside className="inspector agents" data-sheet={sheet ? "full" : undefined} aria-label="Connect agents">
+    <aside ref={panel} className="inspector agents" data-sheet={sheet ? "full" : undefined} aria-label="Connect agents">
       <header className="agents-head">
         <h2>
           <PlugIcon />

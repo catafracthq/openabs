@@ -4,7 +4,7 @@ import { MOD, copyText } from "./copy.ts";
 import { AgentPanel } from "./Agents.tsx";
 import { FilesIcon } from "./FrameNode.tsx";
 import { plural } from "./Projects.tsx";
-import { useMobile } from "./mobile.ts";
+import { useMobile, useSheetLift } from "./mobile.ts";
 import { useAbs } from "./state.ts";
 
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"]);
@@ -449,6 +449,8 @@ function Panel({ a, mobile }: { a: AbstractionDTO; mobile: boolean }) {
   const [full, setFull] = useState(false);
   useEffect(() => setFull(false), [a.id]);
   const peek = mobile && !full;
+  const sheet = useRef<HTMLElement>(null);
+  useSheetLift(sheet, mobile);
   const tree = useMemo(() => buildTree(a.files), [a.files]);
   const total = useMemo(() => a.files.reduce((t, f) => t + f.size, 0), [a.files]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -472,7 +474,7 @@ function Panel({ a, mobile }: { a: AbstractionDTO; mobile: boolean }) {
     });
 
   return (
-    <aside className="inspector" data-sheet={mobile ? (full ? "full" : "peek") : undefined} aria-label={`Files of ${a.name}`}>
+    <aside ref={sheet} className="inspector" data-sheet={mobile ? (full ? "full" : "peek") : undefined} aria-label={`Files of ${a.name}`}>
       {mobile && (
         <button type="button" className="sheet-grip" aria-label={full ? "Make the panel small" : "Show the files"} aria-expanded={full} onClick={() => setFull(!full)}>
           <span aria-hidden="true" />
