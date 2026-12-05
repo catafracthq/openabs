@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { copyText } from "./copy.ts";
+import { Close } from "./Projects.tsx";
 
 const MCP_PORT = 4101;
 
@@ -67,8 +68,9 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-export function AgentPanel() {
-  const [folded, setFolded] = useState(readFolded);
+export function AgentPanel({ sheet, onClose }: { sheet?: boolean; onClose?: () => void } = {}) {
+  const [stored, setFolded] = useState(readFolded);
+  const folded = stored && !sheet;
   const toggle = () => {
     writeFolded(!folded);
     setFolded(!folded);
@@ -84,15 +86,21 @@ export function AgentPanel() {
   }
   const prompt = mcpPrompt(mcpUrl());
   return (
-    <aside className="inspector agents" aria-label="Connect agents">
+    <aside className="inspector agents" data-sheet={sheet ? "full" : undefined} aria-label="Connect agents">
       <header className="agents-head">
         <h2>
           <PlugIcon />
           Connect agents
         </h2>
-        <button type="button" className="frame-button frame-icon-button" title="Fold" aria-label="Fold Connect agents" aria-expanded={true} onClick={toggle}>
-          <FoldIcon />
-        </button>
+        {onClose ? (
+          <button type="button" className="frame-button frame-icon-button" aria-label="Close" onClick={onClose}>
+            <Close />
+          </button>
+        ) : (
+          <button type="button" className="frame-button frame-icon-button" title="Fold" aria-label="Fold Connect agents" aria-expanded={true} onClick={toggle}>
+            <FoldIcon />
+          </button>
+        )}
       </header>
       <div className="agents-body">
         <p className="agents-lead">Give this prompt to your agent.</p>

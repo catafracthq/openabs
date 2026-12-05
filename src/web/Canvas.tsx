@@ -3,6 +3,7 @@ import {
   Background,
   BackgroundVariant,
   Controls,
+  Panel,
   ReactFlow,
   SelectionMode,
   applyNodeChanges,
@@ -15,6 +16,7 @@ import type { AbstractionDTO } from "./api.ts";
 import { copyText } from "./copy.ts";
 import { FrameNode, type FrameNodeType } from "./FrameNode.tsx";
 import { FrameMenu } from "./Menu.tsx";
+import { useMobile } from "./mobile.ts";
 import { busy, isInteracting, onPage, useAbs, view, type XY } from "./state.ts";
 import { useSpaceHeld } from "./space.ts";
 import { useHoverWatch } from "./hover.ts";
@@ -219,7 +221,61 @@ function useFrameZoomStyle(): void {
   }, [store]);
 }
 
-export function Canvas({ project, page }: { project: string; page: string }) {
+function MenuIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function FitIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M2.5 6V3.5a1 1 0 0 1 1-1H6M10 2.5h2.5a1 1 0 0 1 1 1V6M13.5 10v2.5a1 1 0 0 1-1 1H10M6 13.5H3.5a1 1 0 0 1-1-1V10" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function PlugIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M6 1.75v3M10 1.75v3M4.25 4.75h7.5V7.5a3.75 3.75 0 0 1-7.5 0zM8 11.25v3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MobileBar({ pageName, count, onMenu }: { pageName: string; count: number; onMenu: () => void }) {
+  const rf = useReactFlow();
+  const showAgents = useAbs((s) => s.showAgents);
+  return (
+    <Panel position="bottom-center" className="mbar">
+      <button type="button" className="mbar-page" onClick={onMenu} aria-label={`Pages and abstractions, page ${pageName}`}>
+        <MenuIcon />
+        <span className="mbar-name">{pageName}</span>
+        <span className="mbar-count">{count}</span>
+      </button>
+      <button type="button" className="mbar-icon" title="Show all" aria-label="Show all abstractions" onClick={() => void rf.fitView({ padding: 0.12, maxZoom: 1, duration: 300 })}>
+        <FitIcon />
+      </button>
+      <button
+        type="button"
+        className="mbar-icon"
+        title="Connect agents"
+        aria-label="Connect agents"
+        onClick={() => {
+          useAbs.getState().select([]);
+          showAgents(true);
+        }}
+      >
+        <PlugIcon />
+      </button>
+    </Panel>
+  );
+}
+
+export function Canvas({ project, page, pageName, onMenu }: { project: string; page: string; pageName: string; onMenu: () => void }) {
+  const mobile = useMobile();
   const items = useAbs((s) => s.items);
   const selected = useAbs((s) => s.selected);
   const select = useAbs((s) => s.select);
@@ -336,12 +392,13 @@ export function Canvas({ project, page }: { project: string; page: string }) {
         minZoom={ZOOM.min}
         maxZoom={ZOOM.max}
         {...(saved ? { defaultViewport: saved } : { fitView: true, fitViewOptions: { padding: 0.15, maxZoom: 1 } })}
-        panOnScroll
-        panOnDrag={space ? true : [1]}
+        panOnScroll={!mobile}
+        panOnDrag={mobile || space ? true : [1]}
+        nodesDraggable={!mobile}
         panActivationKeyCode={null}
         zoomOnPinch
         zoomOnDoubleClick={false}
-        selectionOnDrag={!space}
+        selectionOnDrag={!mobile && !space}
         selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode="Shift"
         deleteKeyCode={null}
@@ -350,7 +407,11 @@ export function Canvas({ project, page }: { project: string; page: string }) {
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.3} color="var(--dot)" bgColor="var(--ground)" />
-        <Controls position="bottom-right" showInteractive={false} fitViewOptions={{ padding: 0.15, maxZoom: 1, duration: 300 }} />
+        {mobile ? (
+          <MobileBar pageName={pageName} count={nodes.length} onMenu={onMenu} />
+        ) : (
+          <Controls position="bottom-right" showInteractive={false} fitViewOptions={{ padding: 0.15, maxZoom: 1, duration: 300 }} />
+        )}
       </ReactFlow>
       {menu && <FrameMenu x={menu.x} y={menu.y} ids={menu.ids} at={menu.at} onClose={() => setMenu(null)} />}
     </div>

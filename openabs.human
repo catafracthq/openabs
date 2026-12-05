@@ -63,9 +63,7 @@ openabs:
 
 
     [open abs software](abs:http://openabs.tailde211f.ts.net:4100/abs/0e45f8ff):
-
-
-        [mobile software](abs:http://openabs.tailde211f.ts.net:4100/abs/d1857079) (here put the damn abstaction link)
+        [mobile responsive](abs:http://openabs.tailde211f.ts.net:4100/abs/d1857079)
 
         [canvas](abs:src/web/Canvas.tsx):
             [shows every abstraction in a frame with its iframe page](abs:src/web/FrameNode.tsx)

@@ -155,8 +155,28 @@ export const FRAME_BRIDGE = `(function () {
     if (e.key === "0" || e.code === "Digit0" || e.code === "Numpad0") return 0;
     return null;
   };
+  var canScroll = function (el, dx, dy) {
+    el = el && el.nodeType === 1 ? el : null;
+    while (el) {
+      var st = window.getComputedStyle(el);
+      var root = el === document.scrollingElement;
+      var ox = root ? "auto" : st.overflowX, oy = root ? "auto" : st.overflowY;
+      var sx = (ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth;
+      var sy = (oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight;
+      if (sx && dx !== 0 && (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1)) return true;
+      if (sy && dy !== 0 && (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return true;
+      el = el.parentElement;
+    }
+    return false;
+  };
   window.addEventListener("wheel", function (e) {
-    if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
+    if (e.defaultPrevented) return;
+    if (!(e.ctrlKey || e.metaKey)) {
+      if (canScroll(e.target, e.deltaX, e.deltaY)) return;
+      e.preventDefault();
+      send({ kind: "pan", deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, shift: e.shiftKey });
+      return;
+    }
     e.preventDefault();
     send({ kind: "wheel", x: e.clientX, y: e.clientY, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrl: e.ctrlKey });
   }, { passive: false });

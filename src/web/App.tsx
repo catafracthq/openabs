@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import type { PageDTO, ProjectDTO } from "./api.ts";
 import { exampleCommand } from "./Agents.tsx";
@@ -6,6 +6,7 @@ import { Canvas } from "./Canvas.tsx";
 import { copyText } from "./copy.ts";
 import { Home } from "./Home.tsx";
 import { Inspector } from "./Inspector.tsx";
+import { useMobile } from "./mobile.ts";
 import { Sidebar } from "./Sidebar.tsx";
 import { useSpaceHeld } from "./space.ts";
 import { TopBar } from "./TopBar.tsx";
@@ -70,14 +71,39 @@ function Toast() {
   );
 }
 
+function useDrawer(page: string): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(false);
+  const focus = useAbs((s) => s.focus?.n ?? 0);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    setOpen(false);
+  }, [page, focus]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  return [open, setOpen];
+}
+
 function Workspace({ project, page }: { project: ProjectDTO; page: PageDTO }) {
   const empty = useAbs((s) => s.loaded && !s.error && countIn(s.items, project.id, page.id) === 0);
+  const mobile = useMobile();
+  const [drawer, setDrawer] = useDrawer(page.id);
   return (
-    <div className="workspace">
-      <Sidebar project={project} page={page} />
+    <div className="workspace" data-drawer={mobile && drawer ? "true" : undefined}>
+      <Sidebar project={project} page={page} onClose={mobile ? () => setDrawer(false) : undefined} />
+      {mobile && <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
       <div className="stage">
         <ReactFlowProvider key={`${project.id}:${page.id}`}>
-          <Canvas project={project.id} page={page.id} />
+          <Canvas project={project.id} page={page.id} pageName={page.name} onMenu={() => setDrawer(true)} />
         </ReactFlowProvider>
         {empty && <EmptyState project={project} page={page} />}
         <Toast />

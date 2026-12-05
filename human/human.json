@@ -113,6 +113,7 @@
     "src/web/index.html",
     "src/web/main.tsx",
     "src/web/metrics.ts",
+    "src/web/mobile.ts",
     "src/web/names.ts",
     "src/web/space.ts",
     "src/web/state.ts",

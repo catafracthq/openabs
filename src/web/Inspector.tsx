@@ -4,6 +4,7 @@ import { MOD, copyText } from "./copy.ts";
 import { AgentPanel } from "./Agents.tsx";
 import { FilesIcon } from "./FrameNode.tsx";
 import { plural } from "./Projects.tsx";
+import { useMobile } from "./mobile.ts";
 import { useAbs } from "./state.ts";
 
 const IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico", "bmp"]);
@@ -443,8 +444,11 @@ function DeleteZone({ a }: { a: AbstractionDTO }) {
   );
 }
 
-function Panel({ a }: { a: AbstractionDTO }) {
+function Panel({ a, mobile }: { a: AbstractionDTO; mobile: boolean }) {
   const inspect = useAbs((s) => s.inspect);
+  const [full, setFull] = useState(false);
+  useEffect(() => setFull(false), [a.id]);
+  const peek = mobile && !full;
   const tree = useMemo(() => buildTree(a.files), [a.files]);
   const total = useMemo(() => a.files.reduce((t, f) => t + f.size, 0), [a.files]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -468,7 +472,12 @@ function Panel({ a }: { a: AbstractionDTO }) {
     });
 
   return (
-    <aside className="inspector" aria-label={`Files of ${a.name}`}>
+    <aside className="inspector" data-sheet={mobile ? (full ? "full" : "peek") : undefined} aria-label={`Files of ${a.name}`}>
+      {mobile && (
+        <button type="button" className="sheet-grip" aria-label={full ? "Make the panel small" : "Show the files"} aria-expanded={full} onClick={() => setFull(!full)}>
+          <span aria-hidden="true" />
+        </button>
+      )}
       <header className="insp-head">
         <TitleField a={a} />
         <button type="button" className="frame-button frame-icon-button" title="Close (Esc)" aria-label="Close the files" onClick={() => inspect(null)}>
@@ -483,19 +492,28 @@ function Panel({ a }: { a: AbstractionDTO }) {
         <span>{formatSize(total)}</span>
         <span title={new Date(a.updated).toLocaleString()}>changed {formatAge(a.updated)}</span>
       </div>
-      <div className="insp-label">
-        <FilesIcon />
-        Files
-      </div>
-      <nav className="tree" aria-label="Files">
-        {a.files.length === 0 ? (
-          <div className="preview-note">No files yet.</div>
-        ) : (
-          <Tree a={a} dir={tree} depth={0} collapsed={collapsed} toggle={toggle} selected={selected} select={setSelected} />
-        )}
-      </nav>
-      {selected && <PreviewPane key={`${a.id}:${selected}`} a={a} path={selected} />}
-      <DeleteZone a={a} />
+      {peek ? (
+        <button type="button" className="sheet-open" onClick={() => setFull(true)}>
+          <FilesIcon />
+          Show {a.files.length === 1 ? "the file" : `the ${a.files.length} files`}
+        </button>
+      ) : (
+        <>
+          <div className="insp-label">
+            <FilesIcon />
+            Files
+          </div>
+          <nav className="tree" aria-label="Files">
+            {a.files.length === 0 ? (
+              <div className="preview-note">No files yet.</div>
+            ) : (
+              <Tree a={a} dir={tree} depth={0} collapsed={collapsed} toggle={toggle} selected={selected} select={setSelected} />
+            )}
+          </nav>
+          {selected && <PreviewPane key={`${a.id}:${selected}`} a={a} path={selected} />}
+          <DeleteZone a={a} />
+        </>
+      )}
     </aside>
   );
 }
@@ -537,6 +555,9 @@ export function Inspector() {
   const a = useAbs((s) => (s.inspected ? s.items[s.inspected] : undefined));
   const selected = useAbs((s) => s.selected);
   const select = useAbs((s) => s.select);
+  const agents = useAbs((s) => s.agents);
+  const showAgents = useAbs((s) => s.showAgents);
+  const mobile = useMobile();
   useEffect(() => {
     if (selected.length === 0) return;
     const onKey = (e: KeyboardEvent) => {
@@ -546,7 +567,8 @@ export function Inspector() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selected.length > 0, select]);
-  if (a) return <Panel a={a} />;
+  if (a) return <Panel a={a} mobile={mobile} />;
+  if (mobile) return agents ? <AgentPanel sheet onClose={() => showAgents(false)} /> : null;
   if (selected.length > 1) return <SelectionPanel ids={selected} />;
   return <AgentPanel />;
 }

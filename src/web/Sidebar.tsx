@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { FrameMenu } from "./Menu.tsx";
 import type { PageDTO, ProjectDTO } from "./api.ts";
-import { Avatar, Confirm, NameInput, Pencil, Plus, Trash, plural } from "./Projects.tsx";
+import { Avatar, Close, Confirm, NameInput, Pencil, Plus, Trash, plural } from "./Projects.tsx";
 import { countIn, onPage, useAbs } from "./state.ts";
 
 function Check() {
@@ -70,7 +70,7 @@ function PageRow({ project, page, current }: { project: ProjectDTO; page: PageDT
   );
 }
 
-function ProjectHead({ project }: { project: ProjectDTO }) {
+function ProjectHead({ project, onClose }: { project: ProjectDTO; onClose?: () => void }) {
   const renameProject = useAbs((s) => s.renameProject);
   const [editing, setEditing] = useState(false);
   return (
@@ -85,11 +85,16 @@ function ProjectHead({ project }: { project: ProjectDTO }) {
           {project.name}
         </span>
       )}
+      {onClose && (
+        <button type="button" className="side-close" aria-label="Close the menu" onClick={onClose}>
+          <Close />
+        </button>
+      )}
     </header>
   );
 }
 
-export function Sidebar({ project, page }: { project: ProjectDTO; page: PageDTO }) {
+export function Sidebar({ project, page, onClose }: { project: ProjectDTO; page: PageDTO; onClose?: () => void }) {
   const items = useAbs((s) => s.items);
   const selected = useAbs((s) => s.selected);
   const reveal = useAbs((s) => s.reveal);
@@ -102,7 +107,7 @@ export function Sidebar({ project, page }: { project: ProjectDTO; page: PageDTO 
 
   return (
     <aside className="sidebar" aria-label={`${project.name} pages and abstractions`}>
-      <ProjectHead project={project} />
+      <ProjectHead project={project} onClose={onClose} />
       <section className="side-section side-pages" aria-label="Pages">
         <div className="side-label">
           <span>Pages</span>

@@ -7,7 +7,33 @@ import { useAbs } from "./state.ts";
 type ZoomApi = {
   at: (x: number, y: number, factor: number) => void;
   step: (dir: 1 | -1 | 0) => void;
+  pan: (dx: number, dy: number) => void;
 };
+
+const PAN_SPEED = 0.5;
+
+function panDelta(deltaX: number, deltaY: number, deltaMode: number, shift: boolean): { dx: number; dy: number } {
+  const unit = deltaMode === 1 ? 20 : deltaMode === 2 ? 400 : 1;
+  if (!MAC && shift) return { dx: deltaY * unit, dy: 0 };
+  return { dx: deltaX * unit, dy: deltaY * unit };
+}
+
+export function canScroll(target: EventTarget | null, dx: number, dy: number): boolean {
+  let el = target instanceof Element ? target : null;
+  while (el) {
+    const win = el.ownerDocument.defaultView;
+    const st = win ? win.getComputedStyle(el) : null;
+    const root = el === el.ownerDocument.scrollingElement;
+    const ox = root ? "auto" : st?.overflowX ?? "visible";
+    const oy = root ? "auto" : st?.overflowY ?? "visible";
+    const sx = (ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth;
+    const sy = (oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight;
+    if (sx && dx !== 0 && (dx < 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1)) return true;
+    if (sy && dy !== 0 && (dy < 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1)) return true;
+    el = el.parentElement;
+  }
+  return false;
+}
 
 const api: { current: ZoomApi | null } = { current: null };
 
@@ -63,6 +89,7 @@ function frameToTop(frame: HTMLIFrameElement, x: number, y: number): { x: number
 
 type BridgeMessage =
   | { openabs: "canvas"; kind: "wheel"; x: number; y: number; deltaY: number; deltaMode: number; ctrl: boolean }
+  | { openabs: "canvas"; kind: "pan"; deltaX: number; deltaY: number; deltaMode: number; shift: boolean }
   | { openabs: "canvas"; kind: "zoom"; dir: 1 | -1 | 0 }
   | { openabs: "canvas"; kind: "space" }
   | { openabs: "canvas"; kind: "spaceup" }
@@ -95,6 +122,10 @@ function onBridge(doc: Document, e: MessageEvent): void {
     if (![m.x, m.y, m.deltaY, m.deltaMode].every((n) => typeof n === "number" && Number.isFinite(n))) return;
     const p = frameToTop(frame, m.x, m.y);
     if (p) api.current?.at(p.x, p.y, factorOf(m.deltaY, m.deltaMode, !!m.ctrl));
+  } else if (m.kind === "pan") {
+    if (![m.deltaX, m.deltaY, m.deltaMode].every((n) => typeof n === "number" && Number.isFinite(n))) return;
+    const d = panDelta(m.deltaX, m.deltaY, m.deltaMode, !!m.shift);
+    api.current?.pan(d.dx, d.dy);
   } else if (m.kind === "zoom") {
     if (m.dir === 1 || m.dir === -1 || m.dir === 0) api.current?.step(m.dir);
   } else if (m.kind === "space") {
@@ -134,7 +165,14 @@ function guardWindow(win: Window): void {
   win.addEventListener(
     "wheel",
     (e) => {
-      if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
+      if (e.defaultPrevented) return;
+      if (!(e.ctrlKey || e.metaKey)) {
+        const d = panDelta(e.deltaX, e.deltaY, e.deltaMode, e.shiftKey);
+        if (canScroll(e.target, d.dx, d.dy)) return;
+        e.preventDefault();
+        api.current?.pan(d.dx, d.dy);
+        return;
+      }
       e.preventDefault();
       const p = toTop(win, e.clientX, e.clientY);
       if (p) api.current?.at(p.x, p.y, wheelFactor(e));
@@ -205,9 +243,18 @@ export function useCanvasZoom(min: number, max: number): void {
         else if (dir === -1) void rf.zoomOut({ duration: 150 });
         else void rf.zoomTo(1, { duration: 150 });
       },
+      pan: (dx, dy) => {
+        const { x, y, zoom } = rf.getViewport();
+        void rf.setViewport({ x: x - dx * PAN_SPEED, y: y - dy * PAN_SPEED, zoom });
+      },
     };
     const onWheel = (e: WheelEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.defaultPrevented) return;
+      if (e.defaultPrevented) return;
+      if (!(e.ctrlKey || e.metaKey)) {
+        const d = panDelta(e.deltaX, e.deltaY, e.deltaMode, e.shiftKey);
+        if (Math.abs(d.dx) > Math.abs(d.dy) && !canScroll(e.target, d.dx, 0)) e.preventDefault();
+        return;
+      }
       e.preventDefault();
       const dom = store.getState().domNode;
       if (dom && e.target instanceof Node && dom.contains(e.target)) api.current?.at(e.clientX, e.clientY, wheelFactor(e));

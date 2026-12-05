@@ -225,6 +225,25 @@ function ProjectCard({ p }: { p: ProjectDTO }) {
             Edited {formatAge(latest(all, p))} · {plural(all.length, "abstraction")}
           </span>
         </div>
+        {!renaming && (
+          <button
+            type="button"
+            className="card-more"
+            aria-label={`More actions for ${p.name}`}
+            aria-haspopup="menu"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              menuAt(r.right - 140, r.bottom + 4);
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="3.5" cy="8" r="1.4" fill="currentColor" />
+              <circle cx="8" cy="8" r="1.4" fill="currentColor" />
+              <circle cx="12.5" cy="8" r="1.4" fill="currentColor" />
+            </svg>
+          </button>
+        )}
       </div>
       {menu && (
         <ContextMenu

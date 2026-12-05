@@ -1,7 +1,52 @@
+import { useMobile } from "./mobile.ts";
 import { Avatar, Close, HomeIcon, Logo, Plus } from "./Projects.tsx";
 import { useAbs } from "./state.ts";
 
+function BackIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function MobileTopBar() {
+  const tab = useAbs((s) => s.tab);
+  const project = useAbs((s) => s.projects.find((p) => p.id === s.tab) ?? null);
+  const live = useAbs((s) => s.live);
+  const goHome = useAbs((s) => s.goHome);
+  return (
+    <header className="topbar mtop">
+      {tab !== null && project ? (
+        <>
+          <button type="button" className="mtop-back" onClick={goHome} aria-label="Back to the projects">
+            <BackIcon />
+          </button>
+          <span className="mtop-title">
+            <Avatar p={project} />
+            <span className="mtop-name">{project.name}</span>
+          </span>
+        </>
+      ) : (
+        <span className="mtop-title mtop-brand">
+          <Logo />
+          <span className="mtop-name">openabs</span>
+        </span>
+      )}
+      <span className="mtop-live" data-live={live ? "true" : "false"} title={live ? "Live updates are on" : "No connection. openabs tries again."}>
+        <span className="frame-dot" aria-hidden="true" />
+        {live ? "live" : "offline"}
+      </span>
+    </header>
+  );
+}
+
 export function TopBar() {
+  const mobile = useMobile();
+  return mobile ? <MobileTopBar /> : <DesktopTopBar />;
+}
+
+function DesktopTopBar() {
   const tabs = useAbs((s) => s.tabs);
   const tab = useAbs((s) => s.tab);
   const projects = useAbs((s) => s.projects);
