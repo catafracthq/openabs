@@ -39,19 +39,32 @@ export function useSheetDrag(ref: RefObject<HTMLElement | null>, on: boolean, on
   useEffect(() => {
     const el = ref.current;
     if (!on || !el) return;
-    const root = document.documentElement;
     let start: { id: number; y: number } | null = null;
     let dragging = false;
-    const move = (dy: number) => {
-      const shift = dy > 0 ? dy : dy / 4;
-      el.style.transform = `translateY(${shift}px)`;
-      root.style.setProperty("--sheet-lift", `${Math.max(0, el.offsetHeight - shift)}px`);
+    let frame = 0;
+    let shift = 0;
+    let bar: HTMLElement | null = null;
+    const paint = () => {
+      frame = 0;
+      const t = `translate3d(0, ${shift}px, 0)`;
+      el.style.transform = t;
+      if (bar) bar.style.transform = t;
     };
-    const reset = () => {
+    const move = (dy: number) => {
+      shift = dy > 0 ? dy : dy / 4;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    const clear = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
       el.style.transition = "";
       el.style.transform = "";
-      root.removeAttribute("data-sheet-drag");
-      root.style.setProperty("--sheet-lift", `${el.offsetHeight}px`);
+      el.style.willChange = "";
+      if (bar) {
+        bar.style.transform = "";
+        bar.style.willChange = "";
+      }
+      bar = null;
     };
     const swallow = (e: MouseEvent) => {
       e.stopPropagation();
@@ -73,7 +86,9 @@ export function useSheetDrag(ref: RefObject<HTMLElement | null>, on: boolean, on
           el.setPointerCapture(e.pointerId);
         } catch {}
         el.style.transition = "none";
-        root.setAttribute("data-sheet-drag", "");
+        el.style.willChange = "transform";
+        bar = document.querySelector<HTMLElement>(".canvas .react-flow__panel.mbar");
+        if (bar) bar.style.willChange = "transform";
       }
       e.preventDefault();
       move(dy);
@@ -87,7 +102,7 @@ export function useSheetDrag(ref: RefObject<HTMLElement | null>, on: boolean, on
       if (!was) return;
       window.addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 400);
-      reset();
+      clear();
       if (e.type === "pointercancel") return;
       if (dy > SWIPE) down.current();
       else if (dy < -SWIPE) up.current?.();
@@ -101,9 +116,7 @@ export function useSheetDrag(ref: RefObject<HTMLElement | null>, on: boolean, on
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onEnd);
       el.removeEventListener("pointercancel", onEnd);
-      el.style.transform = "";
-      el.style.transition = "";
-      root.removeAttribute("data-sheet-drag");
+      clear();
     };
   }, [ref, on]);
 }

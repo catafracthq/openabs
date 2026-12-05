@@ -120,6 +120,7 @@ export function FrameMenu({ x, y, ids, at, onClose }: { x: number; y: number; id
         <>
           <Sep />
           <Item label="Copy link" keys={`${MOD}L`} onClick={run(() => void copyText(a.link))} />
+          <Item label="Copy human link" onClick={run(() => void copyText(`[${a.name}](${a.link})`))} />
           <Item label="Open in a new tab" onClick={run(() => window.open(viewPath(a.id), "_blank", "noreferrer"))} />
         </>
       )}

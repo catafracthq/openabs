@@ -245,7 +245,16 @@ function PlugIcon() {
   );
 }
 
-function MobileBar({ pageName, count, onMenu }: { pageName: string; count: number; onMenu: () => void }) {
+function FocusIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="4" y="1.75" width="8" height="12.5" rx="1.75" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M7 6.25v3.5L9.75 8z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function MobileBar({ pageName, count, onMenu, onFocus }: { pageName: string; count: number; onMenu: () => void; onFocus: () => void }) {
   const rf = useReactFlow();
   const showAgents = useAbs((s) => s.showAgents);
   return (
@@ -257,6 +266,9 @@ function MobileBar({ pageName, count, onMenu }: { pageName: string; count: numbe
       </button>
       <button type="button" className="mbar-icon" title="Show all" aria-label="Show all abstractions" onClick={() => void rf.fitView({ padding: 0.12, maxZoom: 1, duration: 300 })}>
         <FitIcon />
+      </button>
+      <button type="button" className="mbar-icon" title="Focus view" aria-label="Focus view: one abstraction at a time, swipe for the next" disabled={count === 0} onClick={onFocus}>
+        <FocusIcon />
       </button>
       <button
         type="button"
@@ -274,7 +286,7 @@ function MobileBar({ pageName, count, onMenu }: { pageName: string; count: numbe
   );
 }
 
-export function Canvas({ project, page, pageName, onMenu }: { project: string; page: string; pageName: string; onMenu: () => void }) {
+export function Canvas({ project, page, pageName, onMenu, onFocus }: { project: string; page: string; pageName: string; onMenu: () => void; onFocus: () => void }) {
   const mobile = useMobile();
   const items = useAbs((s) => s.items);
   const selected = useAbs((s) => s.selected);
@@ -408,7 +420,7 @@ export function Canvas({ project, page, pageName, onMenu }: { project: string; p
       >
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.3} color="var(--dot)" bgColor="var(--ground)" />
         {mobile ? (
-          <MobileBar pageName={pageName} count={nodes.length} onMenu={onMenu} />
+          <MobileBar pageName={pageName} count={nodes.length} onMenu={onMenu} onFocus={onFocus} />
         ) : (
           <Controls position="bottom-right" showInteractive={false} fitViewOptions={{ padding: 0.15, maxZoom: 1, duration: 300 }} />
         )}

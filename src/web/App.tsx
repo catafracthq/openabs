@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import type { PageDTO, ProjectDTO } from "./api.ts";
 import { exampleCommand } from "./Agents.tsx";
 import { Canvas } from "./Canvas.tsx";
 import { copyText } from "./copy.ts";
+import { Focus } from "./Focus.tsx";
 import { Home } from "./Home.tsx";
 import { Inspector } from "./Inspector.tsx";
 import { useMobile } from "./mobile.ts";
@@ -97,18 +98,22 @@ function Workspace({ project, page }: { project: ProjectDTO; page: PageDTO }) {
   const empty = useAbs((s) => s.loaded && !s.error && countIn(s.items, project.id, page.id) === 0);
   const mobile = useMobile();
   const [drawer, setDrawer] = useDrawer(page.id);
+  const [focus, setFocus] = useState(false);
+  const closeFocus = useCallback(() => setFocus(false), []);
+  useEffect(() => setFocus(false), [page.id]);
   return (
     <div className="workspace" data-drawer={mobile && drawer ? "true" : undefined}>
       <Sidebar project={project} page={page} onClose={mobile ? () => setDrawer(false) : undefined} />
       {mobile && <div className="scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
       <div className="stage">
         <ReactFlowProvider key={`${project.id}:${page.id}`}>
-          <Canvas project={project.id} page={page.id} pageName={page.name} onMenu={() => setDrawer(true)} />
+          <Canvas project={project.id} page={page.id} pageName={page.name} onMenu={() => setDrawer(true)} onFocus={() => setFocus(true)} />
         </ReactFlowProvider>
         {empty && <EmptyState project={project} page={page} />}
         <Toast />
       </div>
       <Inspector />
+      {focus && <Focus project={project.id} page={page.id} onClose={closeFocus} />}
     </div>
   );
 }

@@ -938,6 +938,209 @@ body,
   }
 }
 
+.focus {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: #0c0c0c;
+  color: var(--text);
+  animation: focus-in 200ms ease-out;
+}
+
+@keyframes focus-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.focus-feed {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.focus-feed::-webkit-scrollbar {
+  display: none;
+}
+
+.focus[data-interact] .focus-feed {
+  overflow: hidden;
+}
+
+.focus-slide {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.focus-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 0 0 1px var(--line);
+  transition: box-shadow 160ms ease;
+}
+
+.focus[data-interact] .focus-slide[aria-current] .focus-box {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.focus-iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: #fff;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.focus[data-interact] .focus-slide[aria-current] .focus-iframe {
+  pointer-events: auto;
+}
+
+.focus-top,
+.focus-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+  pointer-events: none;
+}
+
+.focus-top {
+  top: 0;
+  padding-top: max(10px, env(safe-area-inset-top));
+}
+
+.focus-bottom {
+  bottom: 0;
+  justify-content: flex-end;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+.focus-top > *,
+.focus-bottom > * {
+  pointer-events: auto;
+}
+
+.focus-button,
+.focus-title,
+.focus-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 999px;
+  background: rgb(20 20 20 / 0.72);
+  color: var(--text);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.4);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  font: 500 15px var(--font);
+}
+
+.focus-button {
+  justify-content: center;
+  padding: 0 16px;
+  cursor: pointer;
+}
+
+.focus-button:active {
+  background: rgb(56 56 56 / 0.9);
+}
+
+.focus-close {
+  flex: 0 0 44px;
+  width: 44px;
+  padding: 0;
+}
+
+.focus-title {
+  min-width: 0;
+  padding: 0 14px;
+}
+
+.focus-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.focus-count {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-hint {
+  margin-right: auto;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+.focus-interact[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .focus-button,
+  .focus-title {
+    height: 38px;
+  }
+
+  .focus-close {
+    flex-basis: 38px;
+    width: 38px;
+  }
+
+  .focus-hint {
+    display: none;
+  }
+
+  .focus-top {
+    right: auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .focus-title {
+    max-width: 16vw;
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 38px;
+    padding: 6px 12px;
+    gap: 2px 8px;
+    border-radius: 14px;
+  }
+
+  .focus-bottom {
+    left: auto;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .frame-spinner,
   .frame-status .frame-dot {
@@ -2211,7 +2414,7 @@ span.frame-name {
 
   .mbar-page {
     gap: 10px;
-    max-width: 62vw;
+    max-width: calc(100vw - 200px);
     padding: 0 16px 0 16px;
   }
 
@@ -2238,6 +2441,10 @@ span.frame-name {
   .mbar-icon {
     justify-content: center;
     width: 48px;
+  }
+
+  .mbar-icon:disabled {
+    opacity: 0.45;
   }
 
   .mbar-page:active,
@@ -2299,10 +2506,6 @@ span.frame-name {
 
   :root:has(.inspector[data-sheet="full"]) .canvas .react-flow__panel.mbar {
     display: none;
-  }
-
-  :root[data-sheet-drag] .canvas .react-flow__panel.mbar {
-    transition: none;
   }
 
   .sheet-grip span {

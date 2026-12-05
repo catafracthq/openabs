@@ -2,7 +2,6 @@
 openabs:
     keeps abstractions [human](abs:https://github.com/doasfrancisco/human.git) code uses in .human files
 
-
     abstraction:
         any file or information that human code can use as a source
 
@@ -62,54 +61,60 @@ openabs:
             if run script: [shows the live page of the run in an iframe inside it](abs:src/server/view.ts#runPage)
 
 
-    [open abs software](abs:http://openabs.tailde211f.ts.net:4100/abs/0e45f8ff):
-        [mobile responsive](abs:http://openabs.tailde211f.ts.net:4100/abs/d1857079)
-
-        [canvas](abs:src/web/Canvas.tsx):
-            [shows every abstraction in a frame with its iframe page](abs:src/web/FrameNode.tsx)
-            each abstraction has [a button to copy its abstraction link](abs:src/web/copy.ts)
-    
-        run:
-            for each abstraction with a run script:
-                [openabs gives abstraction a port](abs:src/server/ports.ts)
-                adds abstraction port to [port list on disk](abs:src/server/ports.ts)
-                same port for all runs
-    
-            [run script runs in a docker container](abs:src/server/runner.ts):
-                [the container has the abstraction files](abs:src/server/workdir.ts)
-                [default image has node, bun and python](abs:src/runtime/Dockerfile)
-                if the files have a Dockerfile: [openabs builds the image from it](abs:src/server/runner.ts)
-                [installed packages stay in a docker volume between runs](abs:src/server/runner.ts#volumeName)
-    
-            [run script starts the software on any port in the container](abs:src/runtime/entry.sh)
-            [openabs finds the port the software opens in the container](abs:src/runtime/forward.mjs)
-            [openabs forwards the abstraction port to it](abs:src/server/proxy.ts)
-            [iframe page shows the software from the abstraction port](abs:src/server/view.ts#runPage)
-    
-            [runs when the abstraction opens on the canvas or through the iframe link](abs:src/server/runner.ts)
-            [abstraction stops after some idle minutes](abs:src/server/runner.ts#checkIdle)
-            if abstraction changes: [abstraction runs again](abs:src/server/runner.ts#scheduleRerun)
-    
-        api:
-            [openabs and ai use the same api](abs:src/server/api.ts)
-            list, read, make, change and delete abstractions: abstraction files, .human files, run script and shown file
-            [get the abstraction link](abs:src/server/api.ts)
-            [start and stop a run](abs:src/server/runner.ts)
-    
-        [mcp.human](abs:mcp.human)
-    
-        local:
-            runs on this machine
-            [openabs and the abstraction runs bind to 0.0.0.0](abs:src/server/main.ts)
-            [abstraction links use the short tailnet name of the machine, else localhost](abs:src/server/config.ts)
-            [accepts requests to the short name, the full tailnet name, an ip and localhost](abs:src/server/api.ts#allowedHost)
-            no login
-    
- 
-        #LATER
-        if logged in:
-            abstractions maybe run on virtual machines
-            login follows the login parts of the abstraction provider rules
 :::
 
 
+::: 2
+[open abs software](abs:http://openabs.tailde211f.ts.net:4100/abs/0e45f8ff):
+    [canvas](abs:src/web/Canvas.tsx):
+        [shows every abstraction in a frame with its iframe page](abs:src/web/FrameNode.tsx)
+        each abstraction has [a button to copy its abstraction link](abs:src/web/copy.ts)
+
+    run:
+        for each abstraction with a run script:
+            [openabs gives abstraction a port](abs:src/server/ports.ts)
+            adds abstraction port to [port list on disk](abs:src/server/ports.ts)
+            same port for all runs
+
+        [run script runs in a docker container](abs:src/server/runner.ts):
+            [the container has the abstraction files](abs:src/server/workdir.ts)
+            [default image has node, bun and python](abs:src/runtime/Dockerfile)
+            if the files have a Dockerfile: [openabs builds the image from it](abs:src/server/runner.ts)
+            [installed packages stay in a docker volume between runs](abs:src/server/runner.ts#volumeName)
+
+        [run script starts the software on any port in the container](abs:src/runtime/entry.sh)
+        [openabs finds the port the software opens in the container](abs:src/runtime/forward.mjs)
+        [openabs forwards the abstraction port to it](abs:src/server/proxy.ts)
+        [iframe page shows the software from the abstraction port](abs:src/server/view.ts#runPage)
+
+        [runs when the abstraction opens on the canvas or through the iframe link](abs:src/server/runner.ts)
+        [abstraction stops after some idle minutes](abs:src/server/runner.ts#checkIdle)
+        if abstraction changes: [abstraction runs again](abs:src/server/runner.ts#scheduleRerun)
+
+    api:
+        [openabs and ai use the same api](abs:src/server/api.ts)
+        list, read, make, change and delete abstractions: abstraction files, .human files, run script and shown file
+        [get the abstraction link](abs:src/server/api.ts)
+        [start and stop a run](abs:src/server/runner.ts)
+
+    [mcp.human](abs:mcp.human)
+
+    local:
+        runs on this machine
+        [openabs and the abstraction runs bind to 0.0.0.0](abs:src/server/main.ts)
+        [abstraction links use the short tailnet name of the machine, else localhost](abs:src/server/config.ts)
+        [accepts requests to the short name, the full tailnet name, an ip and localhost](abs:src/server/api.ts#allowedHost)
+        no login
+
+
+    #LATER
+    if logged in:
+        abstractions maybe run on virtual machines
+        login follows the login parts of the abstraction provider rules
+
+
+
+[mobile](abs:http://openabs.tailde211f.ts.net:4100/abs/d1857079):
+    features:
+       [focus view](abs:http://openabs.tailde211f.ts.net:4100/abs/2bcd4cba) 
+:::
